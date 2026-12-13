@@ -225,7 +225,10 @@ create policy settings_write on public.settings for all
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
 grant insert on public.leads to anon;
-grant execute on all functions in schema public to anon, authenticated;
+-- Helper functions: only what the access rules need, nothing callable by strangers.
+revoke execute on function public.handle_new_user(), public.guard_athlete_update(), public.guard_profile_update() from public, anon, authenticated;
+revoke execute on function public.my_role(), public.is_staff() from public, anon;
+grant execute on function public.my_role(), public.is_staff() to authenticated;
 
 -- ---------- Default settings ----------
 insert into public.settings (key, value) values
