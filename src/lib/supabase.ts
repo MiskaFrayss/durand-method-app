@@ -11,7 +11,7 @@ function cleanUrl(raw: string | undefined): string | null {
 }
 
 const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const rawKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const rawKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const url = cleanUrl(rawUrl);
 const key = rawKey?.trim().replace(/^["']|["']$/g, "").trim() || null;
 
