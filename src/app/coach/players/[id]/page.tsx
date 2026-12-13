@@ -1,0 +1,319 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useAuth } from "@/components/AuthProvider";
+import { useCoach } from "@/components/coachContext";
+import { getAthlete, updateAthlete, listNotes, addNote } from "@/lib/data";
+import {
+  PLANS, planLabel, fullName, initials, athleteAlerts, lastActivity, ago, daysBetween, today, lrFlag, TEST_GROUPS,
+  type Athlete, type Note, type Plan,
+} from "@/lib/athlete";
+
+const TABS = [["profile", "Profile"], ["tests", "Tests"], ["program", "Program"], ["checkins", "Check-ins"], ["videos", "Videos"], ["notes", "Private notes"]] as const;
+type Tab = (typeof TABS)[number][0];
+
+export default function PlayerPage() {
+  const { id } = useParams<{ id: string }>();
+  const { profile } = useAuth();
+  const { reload } = useCoach();
+  const [a, setA] = useState<Athlete | null | undefined>(undefined);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [tab, setTab] = useState<Tab>("profile");
+  const [saving, setSaving] = useState("");
+
+  const load = useCallback(async () => {
+    const [x, n] = await Promise.all([getAthlete(id), listNotes(id)]);
+    setA(x); setNotes(n);
+  }, [id]);
+
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab") as Tab | null;
+    if (t && TABS.some(([k]) => k === t)) setTab(t);
+    load().catch(() => setA(null));
+  }, [load]);
+
+  async function save(patch: Partial<Athlete>, label = "Saved") {
+    if (!a) return;
+    setSaving("Saving…");
+    try { await updateAthlete(a.id, patch); await load(); await reload(); setSaving(label); }
+    catch (e) { setSaving("Couldn't save: " + (e as Error).message); }
+    setTimeout(() => setSaving(""), 2500);
+  }
+  /* Change one part of the athlete file without touching the rest. */
+  const saveData = (fn: (d: Athlete["data"]) => void, label?: string) => {
+    if (!a) return;
+    const d = JSON.parse(JSON.stringify(a.data || {}));
+    fn(d);
+    return save({ data: d }, label);
+  };
+
+  if (a === undefined) return <div className="page"><div className="card empty">Loading…</div></div>;
+  if (a === null) return <div className="page"><Link className="back" href="/coach/players">← Players</Link><div className="card empty">Player not found.</div></div>;
+
+  const d = a.data || {}, alerts = athleteAlerts(a);
+  const alertTabs = new Set(alerts.map((x) => x.tab));
+  const isAdmin = profile?.role === "admin";
+
+  return (
+    <div className="page">
+      <Link className="back" href="/coach/players">← Players</Link>
+      <div className="phead">
+        <span className="avatar lg">{initials(a)}</span>
+        <div>
+          <h1>{fullName(a)}</h1>
+          <div className="meta">
+            <span className={`pill ${a.plan}`}>{planLabel(a.plan)}</span>
+            {a.status !== "active" && <span className="pill orange">{a.status}</span>}
+            {a.is_test && <span className="pill test">TEST</span>}
+            <span className="muted" style={{ fontSize: 13 }}>
+              {[d.profile?.age ? `${d.profile.age} y` : "", d.profile?.gender, d.profile?.level, `last active ${ago(lastActivity(a))}`].filter(Boolean).join(" · ")}
+            </span>
+          </div>
+        </div>
+        <div className="actions">
+          {saving && <span className="muted" style={{ fontSize: 13, alignSelf: "center" }}>{saving}</span>}
+          {a.email && <a className="btn btn-ghost btn-sm" href={`mailto:${a.email}`}>Email</a>}
+        </div>
+      </div>
+
+      {alerts.length > 0 && (
+        <div className="card" style={{ marginBottom: 18, borderColor: alerts.some((x) => x.urgency === "red") ? "#f0c9c5" : undefined }}>
+          {alerts.map((x, i) => (
+            <div key={i} style={{ display: "flex", gap: 10, alignItems: "baseline", padding: "3px 0" }}>
+              <span className={`pill ${x.urgency}`}>{x.urgency === "red" ? "Late" : "To do"}</span>
+              <span><b>{x.what}</b>{x.detail ? <span className="muted"> · {x.detail}</span> : null}</span>
+              {x.tab && <button className="btn btn-ghost btn-sm" style={{ marginLeft: "auto" }} onClick={() => setTab(x.tab as Tab)}>Open</button>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="tabs" role="tablist">
+        {TABS.map(([k, l]) => (
+          <button key={k} role="tab" className="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
+            {l}{alertTabs.has(k) && <span className="dot" />}
+          </button>
+        ))}
+      </div>
+
+      {tab === "profile" && <ProfileTab a={a} isAdmin={isAdmin} save={save} />}
+      {tab === "tests" && <TestsTab a={a} saveData={saveData} />}
+      {tab === "program" && <ProgramTab a={a} />}
+      {tab === "checkins" && <CheckinsTab a={a} />}
+      {tab === "videos" && <VideosTab a={a} saveData={saveData} />}
+      {tab === "notes" && <NotesTab notes={notes} onAdd={async (b) => { await addNote(a.id, b, profile?.full_name || profile?.email || "Coach"); setNotes(await listNotes(a.id)); }} />}
+    </div>
+  );
+}
+
+/* ---------- Profile ---------- */
+function ProfileTab({ a, isAdmin, save }: { a: Athlete; isAdmin: boolean; save: (p: Partial<Athlete>, l?: string) => void }) {
+  const d = a.data || {}, ob = d.onboarding || {}, surf = ob.surfaces || {}, tours = (ob.tournaments || []) as { name?: string; date?: string; surface?: string; priority?: string }[];
+  const upcoming = tours.filter((t) => t.date && t.date >= today()).sort((x, y) => (x.date! < y.date! ? -1 : 1));
+  return (
+    <div className="grid cols-2">
+      <div className="card">
+        <h2>Player</h2>
+        <dl className="kv">
+          <dt>Email</dt><dd>{a.email || "–"}</dd>
+          {a.parent_email && <><dt>Parent</dt><dd>{a.parent_email}</dd></>}
+          <dt>Age</dt><dd>{d.profile?.age ?? "–"}</dd>
+          <dt>Gender</dt><dd>{d.profile?.gender ?? "–"}</dd>
+          <dt>Level</dt><dd>{d.profile?.level ?? "–"}</dd>
+          <dt>Plays</dt><dd>{d.profile?.hand ?? "–"}</dd>
+          {d.growth?.stage && <><dt>Growth</dt><dd>{d.growth.stage}{d.growth.heightTracking?.nextMeasureDue ? ` · next height check ${d.growth.heightTracking.nextMeasureDue}` : ""}</dd></>}
+          <dt>Set-up</dt><dd>{ob.done ? `Done ${ob.completedAt ? "on " + ob.completedAt : ""}` : <span className="pill orange">Not finished</span>}</dd>
+          <dt>Joined</dt><dd>{(d.createdAt || a.created_at || "").slice(0, 10)}</dd>
+        </dl>
+      </div>
+      <div className="card">
+        <h2>Tennis</h2>
+        <dl className="kv">
+          <dt>Courts</dt><dd>{Object.keys(surf).length ? Object.entries(surf).map(([k, v]) => `${k} ${v}%`).join(" · ") : "–"}</dd>
+          <dt>Next tournaments</dt>
+          <dd>{upcoming.length ? upcoming.slice(0, 4).map((t, i) => <div key={i}>{t.date} · {t.name || "Tournament"} · {t.surface}{t.priority ? ` · ${t.priority}` : ""} <span className="muted">(in {daysBetween(today(), t.date!)} d)</span></div>) : "None entered"}</dd>
+        </dl>
+      </div>
+      <div className="card">
+        <h2>Membership</h2>
+        <div className="grid cols-2">
+          <div>
+            <label className="label" htmlFor="pl">Plan</label>
+            <select id="pl" className="select" value={a.plan} disabled={!isAdmin} onChange={(e) => save({ plan: e.target.value as Plan }, "Plan changed")}>
+              {PLANS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="st">Status</label>
+            <select id="st" className="select" value={a.status} disabled={!isAdmin} onChange={(e) => save({ status: e.target.value as Athlete["status"] }, "Status changed")}>
+              <option value="active">Active</option><option value="paused">Paused</option><option value="waitlist">Waitlist</option><option value="cancelled">Cancelled</option>
+            </select>
+          </div>
+        </div>
+        {!isAdmin && <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>Only Phil (admin) changes plans. Payments will move this automatically once Stripe is on.</p>}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Tests ---------- */
+function TestsTab({ a, saveData }: { a: Athlete; saveData: (fn: (d: Athlete["data"]) => void, l?: string) => void }) {
+  const b = a.data?.baseline || {}, R = b.results || {};
+  const [note, setNote] = useState<string>(b.coachNote || "");
+  const fmt = (r: { x?: number; R?: number; L?: number } | undefined, unit: string) => {
+    if (!r) return <span className="muted">–</span>;
+    if (r.R != null || r.L != null) return <>R {r.R ?? "–"} · L {r.L ?? "–"} {unit}{lrFlag(r) && <span className="flag"> · L/R gap</span>}</>;
+    return <>{r.x ?? "–"} {unit}</>;
+  };
+  const known = new Set(TEST_GROUPS.flatMap((g) => g.tests.map((t) => t[0])));
+  const other = Object.keys(R).filter((k) => !known.has(k));
+  const done = Object.keys(R).length;
+
+  return (
+    <>
+      <div className="card">
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+          <h2 style={{ margin: 0 }}>Baseline</h2>
+          <span className={`pill ${b.status === "approved" ? "green" : b.status === "submitted" ? "orange" : ""}`}>
+            {b.status === "approved" ? `Approved${b.approvedAt ? " " + String(b.approvedAt).slice(0, 10) : ""}` : b.status === "submitted" ? `Sent ${ago(b.submittedAt)} · to approve` : "Not sent yet"}
+          </span>
+        </div>
+        <p className="muted" style={{ margin: "6px 0 14px" }}>{done} test results.</p>
+        {(b.status === "submitted" || b.status === "approved") && (
+          <>
+            <label className="label" htmlFor="cn">Your note to the player (they see it)</label>
+            <textarea id="cn" className="textarea" value={note} onChange={(e) => setNote(e.target.value)} placeholder="One or two lines: what stands out, what you'll work on first." />
+            <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+              {b.status === "submitted" ? (
+                <button className="btn btn-ball" onClick={() => saveData((d) => { d.baseline = { ...d.baseline, status: "approved", approvedAt: new Date().toISOString(), coachNote: note }; }, "Results approved")}>Approve results</button>
+              ) : (
+                <button className="btn btn-ghost" onClick={() => saveData((d) => { d.baseline = { ...d.baseline, coachNote: note }; }, "Note saved")}>Save note</button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+      <div className="grid cols-2" style={{ marginTop: 14 }}>
+        {TEST_GROUPS.map((g) => {
+          const rows = g.tests.filter(([k]) => R[k] != null);
+          return (
+            <div className="card" key={g.name} style={{ marginTop: 0 }}>
+              <h3 style={{ marginBottom: 8 }}>{g.name}</h3>
+              {rows.length ? <div className="rows">{rows.map(([k, l, u]) => <div className="row" key={k}><span>{l}</span><span>{fmt(R[k], u)}</span></div>)}</div>
+                : <p className="muted">No results yet.</p>}
+            </div>
+          );
+        })}
+        {other.length > 0 && (
+          <div className="card" style={{ marginTop: 0 }}>
+            <h3 style={{ marginBottom: 8 }}>Other</h3>
+            <div className="rows">{other.map((k) => <div className="row" key={k}><span>{k}</span><span>{fmt(R[k], "")}</span></div>)}</div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+/* ---------- Program ---------- */
+function ProgramTab({ a }: { a: Athlete }) {
+  const S = a.data?.sessions || {};
+  const days = Object.keys(S).filter((k) => S[k]?.done).sort().reverse();
+  if (a.plan === "baseline") return <div className="card empty">Baseline only: no program on this plan.</div>;
+  return (
+    <>
+      <div className="warnbox" style={{ marginBottom: 14 }}>The program builder (next 7 days, swap and pin exercises) moves over in the next build, together with the player app.</div>
+      <div className="card">
+        <h2>Sessions done</h2>
+        {days.length ? (
+          <div className="rows">
+            {days.slice(0, 20).map((k) => (
+              <div className="row" key={k}>
+                <span>{k} · {S[k].type || S[k].name || "Session"}</span>
+                <span className="muted">{S[k].rpe != null ? <>effort <span className="meter"><i style={{ width: `${S[k].rpe}%` }} /></span></> : "not rated"}{S[k].sore48?.level ? ` · soreness at 48 h: ${S[k].sore48.level}` : ""}</span>
+              </div>
+            ))}
+          </div>
+        ) : <p className="muted">No sessions logged yet.</p>}
+      </div>
+    </>
+  );
+}
+
+/* ---------- Check-ins ---------- */
+const MOODS = ["😄", "🙂", "🙁", "😞"];
+function CheckinsTab({ a }: { a: Athlete }) {
+  const C = a.data?.checkins || {};
+  const keys = Object.keys(C).sort().reverse();
+  const m = (v: number | undefined | null, invert = false) => v == null ? <span className="muted">–</span> : <span className="meter"><i style={{ width: `${invert ? 100 - v : v}%` }} /></span>;
+  if (!keys.length) return <div className="card empty">{a.plan === "tour" ? "No morning checks yet." : "Morning checks are a Tour feature."}</div>;
+  return (
+    <table className="list">
+      <thead><tr><th>Day</th><th>Sleep</th><th>Energy</th><th>Mood</th><th>Soreness</th><th>Pain / sick</th><th className="hide-sm">Note</th></tr></thead>
+      <tbody>
+        {keys.slice(0, 30).map((k) => {
+          const c = C[k] || {};
+          return (
+            <tr key={k} style={{ cursor: "default" }}>
+              <td>{k}</td>
+              <td>{m(c.sleepQ)}</td>
+              <td>{m(c.fatigue, true)}</td>
+              <td>{c.mood != null ? MOODS[c.mood] : "–"}</td>
+              <td>{m(c.sore)}{(c.soreAreas || []).length ? <small className="muted"> {c.soreAreas.join(", ")}</small> : null}</td>
+              <td>{c.pain ? <span className="pill red">Pain · {(c.painAreas || []).join(", ")}</span> : c.ill ? <span className="pill red">Sick</span> : <span className="muted">–</span>}</td>
+              <td className="hide-sm muted">{c.note || ""}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+/* ---------- Videos ---------- */
+function VideosTab({ a, saveData }: { a: Athlete; saveData: (fn: (d: Athlete["data"]) => void, l?: string) => void }) {
+  const V = (a.data?.videos || []) as { at?: string; title?: string; url?: string; note?: string | null }[];
+  const [drafts, setDrafts] = useState<Record<number, string>>({});
+  if (a.plan !== "tour" && !V.length) return <div className="card empty">Video analysis is a Tour feature.</div>;
+  if (!V.length) return <div className="card empty">No videos sent yet.</div>;
+  return (
+    <>
+      {V.map((v, i) => (
+        <div className="card" key={i}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+            <h3>{v.title || "Video"}</h3>
+            <span className="muted" style={{ fontSize: 13 }}>Sent {v.at || "–"}{!v.note && <span className="pill orange" style={{ marginLeft: 8 }}>To review</span>}</span>
+          </div>
+          {v.url ? <video src={v.url} controls style={{ width: "100%", maxWidth: 640, borderRadius: 10, marginTop: 10 }} /> : <p className="muted" style={{ marginTop: 6 }}>Video hosting arrives in a later build.</p>}
+          {v.note ? <div className="note" style={{ marginTop: 10 }}>{v.note}</div> : (
+            <>
+              <textarea className="textarea" style={{ marginTop: 10 }} placeholder="What you see and what changes in the program" value={drafts[i] || ""} onChange={(e) => setDrafts({ ...drafts, [i]: e.target.value })} />
+              <button className="btn btn-ball btn-sm" style={{ marginTop: 8 }} disabled={!drafts[i]}
+                onClick={() => saveData((d) => { d.videos[i] = { ...d.videos[i], note: drafts[i], noteAt: new Date().toISOString() }; }, "Note sent")}>Send note to player</button>
+            </>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
+/* ---------- Private notes ---------- */
+function NotesTab({ notes, onAdd }: { notes: Note[]; onAdd: (b: string) => Promise<void> }) {
+  const [body, setBody] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="card">
+      <h2>Private notes</h2>
+      <p className="muted" style={{ marginBottom: 10 }}>Only you and Sébastien see these.</p>
+      <textarea className="textarea" value={body} onChange={(e) => setBody(e.target.value)} placeholder="Calls, observations, things to remember…" />
+      <button className="btn btn-sm" style={{ marginTop: 8 }} disabled={!body.trim() || busy}
+        onClick={async () => { setBusy(true); await onAdd(body.trim()); setBody(""); setBusy(false); }}>Add note</button>
+      <div style={{ marginTop: 18 }}>
+        {notes.length ? notes.map((n) => <div className="note" key={n.id}><small>{n.author_name} · {new Date(n.created_at).toLocaleString()}</small>{n.body}</div>)
+          : <p className="muted">No notes yet.</p>}
+      </div>
+    </div>
+  );
+}
