@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useCoach } from "@/components/coachContext";
+import { readinessInfo } from "@/lib/readiness";
 import { PLANS, planLabel, fullName, initials, lastActivity, ago, sessionsLast7, athleteAlerts, type Plan } from "@/lib/athlete";
 
 const BASELINE_LABEL: Record<string, [string, string]> = {
@@ -46,7 +47,7 @@ export default function Players() {
 
       {loading ? <div className="card empty">Loading…</div> : list.length === 0 ? <div className="card empty">No players match.</div> : (
         <table className="list">
-          <thead><tr><th>Player</th><th>Plan</th><th className="hide-sm">Baseline</th><th className="hide-sm">Sessions (7 d)</th><th className="hide-sm">Last active</th><th>Alerts</th></tr></thead>
+          <thead><tr><th>Player</th><th>Plan</th><th className="hide-sm">Baseline</th><th className="hide-sm">Sessions (7 d)</th><th className="hide-sm">Readiness</th><th className="hide-sm">Last active</th><th>Alerts</th></tr></thead>
           <tbody>
             {list.map((a) => {
               const al = athleteAlerts(a), red = al.some((x) => x.urgency === "red");
@@ -64,6 +65,9 @@ export default function Players() {
                   <td><span className={`pill ${a.plan}`}>{planLabel(a.plan)}</span></td>
                   <td className="hide-sm"><span className={`pill ${bs[1]}`}>{bs[0]}</span></td>
                   <td className="hide-sm">{a.plan === "baseline" ? <span className="muted">–</span> : sessionsLast7(a)}</td>
+                  <td className="hide-sm">{(() => { const r = readinessInfo(a.data || {}); if (r.latest == null) return <span className="muted">–</span>;
+                    const dn = r.delta != null && r.delta <= -15, up = r.delta != null && r.delta >= 10;
+                    return <span title={r.baseline != null ? `Usual ${r.baseline}` : "Not enough check-ins yet for a usual level"}><b style={{ color: r.latest < 50 || dn ? "var(--red)" : undefined }}>{r.latest}</b>{dn ? " ↓" : up ? " ↑" : ""} <small className="muted">{r.latestDay?.slice(5)}</small></span>; })()}</td>
                   <td className="hide-sm muted">{ago(lastActivity(a))}</td>
                   <td>{al.length ? <span className={`pill ${red ? "red" : "orange"}`}>{al.length}</span> : <span className="muted">–</span>}</td>
                 </tr>

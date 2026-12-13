@@ -13,6 +13,17 @@ function mk(id: string, first: string, plan: Plan, data: Athlete["data"], extra:
     plan, status: "active", is_test: true, data: { schema: 2, contact: { firstName: first, lastName: "Tester" }, ...data },
     created_at: iso(24 * 40), updated_at: iso(2), ...extra };
 }
+/* 3 weeks of morning checks: Marc slides down, Nina stays steady. */
+function history(kind: "slide" | "steady") {
+  const out: Record<string, object> = {};
+  for (let g = 2; g <= 21; g++) {
+    if (g % 7 === 3) continue;
+    out[day(-g)] = kind === "steady"
+      ? { sleepQ: 75 + (g % 3) * 5, fatigue: 25 + (g % 4) * 5, mood: g % 2, sore: 15 + (g % 3) * 10, pain: false, ill: false }
+      : { sleepQ: Math.max(30, 85 - (21 - g) * 2), fatigue: Math.min(70, 20 + (21 - g) * 2), mood: g < 5 ? 2 : g < 12 ? 1 : 0, sore: Math.min(60, 15 + (21 - g) * 2), pain: false, ill: false };
+  }
+  return out;
+}
 let demoAthletes: Athlete[] = [
   mk("tour", "Marc", "tour", {
     profile: { age: 34, gender: "Male", level: "UTR 9 / 4.5", hand: "Right-handed" },
@@ -20,7 +31,7 @@ let demoAthletes: Athlete[] = [
     baseline: { status: "approved", submittedAt: day(-35), coachNote: "Great power, work on ankle mobility.",
       results: { dorsi: { R: 9, L: 7 }, ankflex: { x: 1 }, balopen: { R: 75, L: 40 }, jump1: { x: 232 }, jump3: { x: 690 }, shuttle: { x: 8.4 }, plank: { x: 95 }, tread_speed: { x: 15 } } },
     sessions: { [day(-2)]: { done: true, type: "Strength", rpe: 70 }, [day(-4)]: { done: true, type: "Speed", rpe: 55 } },
-    checkins: { [day(-1)]: { sleepQ: 60, fatigue: 55, mood: 2, sore: 40, pain: true, painAreas: ["Shoulders"], painLv: 55, note: "Sharp pain serving since yesterday" },
+    checkins: { ...history("slide"), [day(-1)]: { sleepQ: 60, fatigue: 55, mood: 2, sore: 40, pain: true, painAreas: ["Shoulders"], painLv: 55, note: "Sharp pain serving since yesterday" },
       [day(-2)]: { sleepQ: 75, fatigue: 30, mood: 1, sore: 20, pain: false } },
     videos: [{ at: day(-1), title: "Match play vs lefty", note: null }],
   }),
@@ -42,7 +53,7 @@ let demoAthletes: Athlete[] = [
     onboarding: { done: true, completedAt: day(-60), surfaces: { Hard: 60, Clay: 40 } },
     baseline: { status: "approved", submittedAt: day(-55), results: { jump1: { x: 205 }, shuttle: { x: 8.9 }, tread_speed: { x: 14 } } },
     sessions: { [day(-1)]: { done: true, type: "Power", rpe: 65 } },
-    checkins: { [day(0)]: { sleepQ: 85, fatigue: 20, mood: 0, sore: 10, pain: false } },
+    checkins: { ...history("steady"), [day(0)]: { sleepQ: 85, fatigue: 20, mood: 0, sore: 10, pain: false } },
   }),
 ];
 let demoLeads: Lead[] = [

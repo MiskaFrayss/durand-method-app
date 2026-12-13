@@ -9,6 +9,8 @@ import {
   PLANS, planLabel, fullName, initials, athleteAlerts, lastActivity, ago, daysBetween, today,
   type Athlete, type Note, type Plan,
 } from "@/lib/athlete";
+import { readinessInfo } from "@/lib/readiness";
+import { Trend } from "@/components/Trend";
 import { TESTS, rateTest, resultText, progress, draftNote, RATING_LABEL, type Rating } from "@/lib/tests";
 
 const TABS = [["profile", "Profile"], ["tests", "Tests"], ["program", "Program"], ["checkins", "Check-ins"], ["videos", "Videos"], ["notes", "Private notes"]] as const;
@@ -246,7 +248,19 @@ function CheckinsTab({ a }: { a: Athlete }) {
   const keys = Object.keys(C).sort().reverse();
   const m = (v: number | undefined | null, invert = false) => v == null ? <span className="muted">–</span> : <span className="meter"><i style={{ width: `${invert ? 100 - v : v}%` }} /></span>;
   if (!keys.length) return <div className="card empty">{a.plan === "tour" ? "No morning checks yet." : "Morning checks are a Tour feature."}</div>;
+  const r = readinessInfo(a.data || {});
   return (
+    <>
+    <div className="card" style={{ marginBottom: 14 }}>
+      <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "baseline", marginBottom: 8 }}>
+        <h2 style={{ margin: 0 }}>Readiness</h2>
+        <span><b style={{ fontFamily: "var(--display)", fontSize: 28 }}>{r.latest ?? "–"}</b> <span className="muted">latest{r.latestDay ? ` (${r.latestDay.slice(5)})` : ""}</span></span>
+        <span><b style={{ fontFamily: "var(--display)", fontSize: 28 }}>{r.baseline ?? "–"}</b> <span className="muted">usual</span></span>
+        <span><b style={{ fontFamily: "var(--display)", fontSize: 28 }}>{r.checkins7}/7</b> <span className="muted">check-ins this week</span></span>
+      </div>
+      <Trend series={r.series} baseline={r.baseline} />
+      <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>Last 4 weeks. 0–100 from sleep, energy, mood and soreness (pain and sickness lower it). Dashed line: their usual. Shaded: below 50. Their own trend matters more than any single number.</p>
+    </div>
     <table className="list">
       <thead><tr><th>Day</th><th>Sleep</th><th>Energy</th><th>Mood</th><th>Soreness</th><th>Pain / sick</th><th className="hide-sm">Note</th></tr></thead>
       <tbody>
@@ -266,6 +280,7 @@ function CheckinsTab({ a }: { a: Athlete }) {
         })}
       </tbody>
     </table>
+    </>
   );
 }
 

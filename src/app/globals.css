@@ -304,3 +304,13 @@ input[type="range"] { accent-color: var(--ball); width: 100%; }
   .tourrow .pdel { justify-self: start; }
   .two { grid-template-columns: 1fr; }
 }
+/* stopwatch */
+.watch { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.wtime { font-family: var(--display); font-weight: 800; font-size: 30px; min-width: 84px; font-variant-numeric: tabular-nums; }
+.wtime small { font-size: 14px; color: var(--muted-dark); }
+.wstop { background: #ff8c78; color: #2a0f0a; }
+.weekdots { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 10px; text-align: center; font-size: 11px; color: var(--muted-dark); }
+.weekdots i { display: block; width: 26px; height: 26px; margin: 0 auto 4px; border-radius: 50%; border: 1.5px solid var(--hair); }
+.weekdots .on i { background: var(--ball); border-color: var(--ball); }
+.installtip { position: relative; border-style: dashed; }
+.tipx { position: absolute; top: 10px; right: 10px; background: none; border: 0; color: var(--muted-dark); font-size: 16px; }

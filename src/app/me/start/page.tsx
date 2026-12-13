@@ -14,7 +14,7 @@ export default function Setup() {
   const router = useRouter();
   const d: AthleteData = a.data || {};
   const ob = d.onboarding || {};
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState<number>(ob.done ? 0 : Math.min(+ob.step || 0, 4));
   const [err, setErr] = useState("");
 
   const [about, setAbout] = useState({
@@ -42,7 +42,15 @@ export default function Setup() {
 
   async function next() {
     const e = check(); setErr(e); if (e) return;
-    if (step < STEPS.length - 1) { setStep(step + 1); window.scrollTo(0, 0); return; }
+    if (step < STEPS.length - 1) {
+      /* Save as they go, so nothing is lost if they stop halfway. */
+      save((x) => {
+        x.contact = { ...x.contact, firstName: about.firstName.trim(), lastName: about.lastName.trim() };
+        x.profile = { ...x.profile, age: +about.age || x.profile?.age, gender: about.gender, hand: about.hand, level: about.level };
+        x.onboarding = { ...x.onboarding, surfaces: surf, tournaments: tours.filter((t) => t.date), week, equipment: equip, where, injuryNow: inj, step: step + 1 };
+      });
+      setStep(step + 1); window.scrollTo(0, 0); return;
+    }
     await save((x) => {
       x.contact = { ...x.contact, firstName: about.firstName.trim(), lastName: about.lastName.trim() };
       x.profile = { ...x.profile, age: +about.age, gender: about.gender, hand: about.hand, level: about.level };

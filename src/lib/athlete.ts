@@ -1,4 +1,5 @@
 /* Types and helpers shared by the coach dashboard and the player app. */
+import { readinessInfo } from "./readiness";
 
 export type Role = "admin" | "coach" | "player" | "parent";
 export type Plan = "baseline" | "rally" | "match_play" | "tour";
@@ -128,6 +129,14 @@ export function athleteAlerts(a: Athlete): Alert[] {
     const since = d.createdAt || a.created_at;
     const days = since ? daysBetween(since, t) : 0;
     if (days >= 3) out.push({ athleteId: a.id, who, what: "Hasn't finished setting up", detail: `Signed up ${days} days ago`, urgency: "orange", owner: "Phil", tab: "profile" });
+  }
+  // Tour: morning check signals, read against the player's own normal
+  if (a.plan === "tour" && d.onboarding?.done && !out.some((x) => x.tab === "checkins")) {
+    const r = readinessInfo(d);
+    const recent = r.latestDay ? daysBetween(r.latestDay, t) <= 1 : false;
+    if (recent && r.lowStreak >= 3) out.push({ athleteId: a.id, who, what: `Low readiness ${r.lowStreak} days running`, detail: "Consider a lighter week or a quick call", urgency: "orange", dueHours: 24, ageHours: 0, owner: "Sébastien", tab: "checkins" });
+    else if (recent && r.delta != null && r.delta <= -15) out.push({ athleteId: a.id, who, what: "Readiness well below their normal", detail: `${r.latest} today vs ${r.baseline} usually`, urgency: "orange", dueHours: 24, ageHours: 0, owner: "Sébastien", tab: "checkins" });
+    if (Object.keys(d.checkins || {}).length && r.missedDays >= 3 && r.missedDays < 7) out.push({ athleteId: a.id, who, what: `No morning check for ${r.missedDays} days`, detail: "A friendly nudge usually does it", urgency: "orange", owner: "Sébastien", tab: "checkins" });
   }
   // Inactive 7+ days (paying plans with a program)
   if (a.plan !== "baseline" && d.onboarding?.done) {

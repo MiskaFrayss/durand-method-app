@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { usePlayer } from "@/components/playerContext";
+import { Stopwatch } from "@/components/Stopwatch";
 import { TESTS, ALL_TESTS, rateTest, resultText, progress, RATING_LABEL, type TestDef, type Result, type Rating } from "@/lib/tests";
 
 const RCLS: Record<Rating, string> = { pain: "r-pain", weak: "r-weak", ok: "r-ok", strong: "r-strong" };
@@ -88,9 +89,15 @@ export default function Tests() {
       ))}
     </div>
   );
+  const timed = (t: TestDef) => (t.unit || "").startsWith("sec");
   const numIn = (t: TestDef, side: "x" | "R" | "L") => (
-    <input className="pin" type="number" inputMode="decimal" min={0} max={t.max} disabled={readOnly}
-      value={results[t.id]?.[side] ?? ""} onChange={(e) => setVal(t.id, side, e.target.value)} placeholder={t.unit} />
+    <>
+      <input className="pin" type="number" inputMode="decimal" min={0} max={t.max} disabled={readOnly}
+        value={results[t.id]?.[side] ?? ""} onChange={(e) => setVal(t.id, side, e.target.value)} placeholder={t.unit} />
+      {timed(t) && <Stopwatch max={t.max} decimals={t.lowBest ? 1 : 0} disabled={readOnly}
+        onUse={(v) => { const cur = results[t.id]?.[side]; const keep = t.lowBest ? (cur === undefined || cur === "" || v < +cur) : (cur === undefined || cur === "" || v > +cur);
+          if (keep) setVal(t.id, side, String(v)); }} />}
+    </>
   );
 
   return (
@@ -119,6 +126,7 @@ export default function Tests() {
                   {isOpen && (
                     <div className="ptestbody">
                       <ol>{t.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+                      {timed(t) && <p className="phelp">Use the timer: after each try tap &quot;Use&quot;. We keep your best time automatically.</p>}
                       {!skipped[t.id] && (t.sides ? (
                         <div className="sides">
                           <div><span className="plabel">Right</span>{t.type === "score" ? scoreRow(t, "R") : numIn(t, "R")}</div>
