@@ -18,7 +18,7 @@ let demoAthletes: Athlete[] = [
     profile: { age: 34, gender: "Male", level: "UTR 9 / 4.5", hand: "Right-handed" },
     onboarding: { done: true, completedAt: day(-40), surfaces: { Hard: 70, Clay: 30 }, tournaments: [{ name: "Reno Open", date: day(12), surface: "Hard", priority: "A" }] },
     baseline: { status: "approved", submittedAt: day(-35), coachNote: "Great power, work on ankle mobility.",
-      results: { ankflex: { R: 9, L: 7 }, balopen: { R: 75, L: 40 }, jump1: { x: 232 }, jump3: { x: 690 }, shuttle: { x: 8.4 }, plank: { x: 95 }, tread_speed: { x: 15 } } },
+      results: { dorsi: { R: 9, L: 7 }, ankflex: { x: 1 }, balopen: { R: 75, L: 40 }, jump1: { x: 232 }, jump3: { x: 690 }, shuttle: { x: 8.4 }, plank: { x: 95 }, tread_speed: { x: 15 } } },
     sessions: { [day(-2)]: { done: true, type: "Strength", rpe: 70 }, [day(-4)]: { done: true, type: "Speed", rpe: 55 } },
     checkins: { [day(-1)]: { sleepQ: 60, fatigue: 55, mood: 2, sore: 40, pain: true, painAreas: ["Shoulders"], painLv: 55, note: "Sharp pain serving since yesterday" },
       [day(-2)]: { sleepQ: 75, fatigue: 30, mood: 1, sore: 20, pain: false } },
@@ -28,7 +28,7 @@ let demoAthletes: Athlete[] = [
     profile: { age: 13, gender: "Female", level: "Regional junior" },
     growth: { stage: "During the growth spurt", heightTracking: { active: true, nextMeasureDue: day(5) } },
     onboarding: { done: true, completedAt: day(-6), surfaces: { Clay: 80, Hard: 20 } },
-    baseline: { status: "submitted", submittedAt: iso(30), results: { ankflex: { R: 12, L: 12 }, balopen: { R: 90, L: 85 }, jump1: { x: 158 }, shuttle: { x: 10.1 }, star: { x: 19.5 } } },
+    baseline: { status: "submitted", submittedAt: iso(30), results: { dorsi: { R: 12, L: 12 }, ankflex: { x: 2 }, balopen: { R: 90, L: 85 }, jump1: { x: 158 }, shuttle: { x: 10.1 }, star: { x: 19.5 } } },
   }, { parent_email: "you+parent@gmail.com" }),
   mk("rally", "Sofia", "rally", {
     profile: { age: 46, gender: "Female", level: "USTA 4.0" },

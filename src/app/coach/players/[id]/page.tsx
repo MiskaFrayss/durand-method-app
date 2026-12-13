@@ -6,9 +6,10 @@ import { useAuth } from "@/components/AuthProvider";
 import { useCoach } from "@/components/coachContext";
 import { getAthlete, updateAthlete, listNotes, addNote } from "@/lib/data";
 import {
-  PLANS, planLabel, fullName, initials, athleteAlerts, lastActivity, ago, daysBetween, today, lrFlag, TEST_GROUPS,
+  PLANS, planLabel, fullName, initials, athleteAlerts, lastActivity, ago, daysBetween, today,
   type Athlete, type Note, type Plan,
 } from "@/lib/athlete";
+import { TESTS, rateTest, resultText, progress, draftNote, RATING_LABEL, type Rating } from "@/lib/tests";
 
 const TABS = [["profile", "Profile"], ["tests", "Tests"], ["program", "Program"], ["checkins", "Check-ins"], ["videos", "Videos"], ["notes", "Private notes"]] as const;
 type Tab = (typeof TABS)[number][0];
@@ -73,6 +74,7 @@ export default function PlayerPage() {
         </div>
         <div className="actions">
           {saving && <span className="muted" style={{ fontSize: 13, alignSelf: "center" }}>{saving}</span>}
+          <Link className="btn btn-ghost btn-sm" href={`/me?as=${a.id}`}>Open player view</Link>
           {a.email && <a className="btn btn-ghost btn-sm" href={`mailto:${a.email}`}>Email</a>}
         </div>
       </div>
@@ -158,17 +160,11 @@ function ProfileTab({ a, isAdmin, save }: { a: Athlete; isAdmin: boolean; save: 
 }
 
 /* ---------- Tests ---------- */
+const RCLS: Record<Rating, string> = { pain: "red", weak: "orange", ok: "", strong: "green" };
 function TestsTab({ a, saveData }: { a: Athlete; saveData: (fn: (d: Athlete["data"]) => void, l?: string) => void }) {
-  const b = a.data?.baseline || {}, R = b.results || {};
-  const [note, setNote] = useState<string>(b.coachNote || "");
-  const fmt = (r: { x?: number; R?: number; L?: number } | undefined, unit: string) => {
-    if (!r) return <span className="muted">–</span>;
-    if (r.R != null || r.L != null) return <>R {r.R ?? "–"} · L {r.L ?? "–"} {unit}{lrFlag(r) && <span className="flag"> · L/R gap</span>}</>;
-    return <>{r.x ?? "–"} {unit}</>;
-  };
-  const known = new Set(TEST_GROUPS.flatMap((g) => g.tests.map((t) => t[0])));
-  const other = Object.keys(R).filter((k) => !known.has(k));
-  const done = Object.keys(R).length;
+  const d = a.data || {}, b = d.baseline || {}, R = b.results || {};
+  const [note, setNote] = useState<string>(b.coachNote || (b.status === "submitted" ? draftNote(d) : ""));
+  const { done, total } = progress(d);
 
   return (
     <>
@@ -179,38 +175,40 @@ function TestsTab({ a, saveData }: { a: Athlete; saveData: (fn: (d: Athlete["dat
             {b.status === "approved" ? `Approved${b.approvedAt ? " " + String(b.approvedAt).slice(0, 10) : ""}` : b.status === "submitted" ? `Sent ${ago(b.submittedAt)} · to approve` : "Not sent yet"}
           </span>
         </div>
-        <p className="muted" style={{ margin: "6px 0 14px" }}>{done} test results.</p>
+        <p className="muted" style={{ margin: "6px 0 14px" }}>{done} of {total} tests done. Ratings use the draft cut-offs, adjusted for age and sex.</p>
         {(b.status === "submitted" || b.status === "approved") && (
           <>
             <label className="label" htmlFor="cn">Your note to the player (they see it)</label>
             <textarea id="cn" className="textarea" value={note} onChange={(e) => setNote(e.target.value)} placeholder="One or two lines: what stands out, what you'll work on first." />
+            {b.status === "submitted" && <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>Drafted from the results: edit freely.</p>}
             <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
               {b.status === "submitted" ? (
-                <button className="btn btn-ball" onClick={() => saveData((d) => { d.baseline = { ...d.baseline, status: "approved", approvedAt: new Date().toISOString(), coachNote: note }; }, "Results approved")}>Approve results</button>
+                <button className="btn btn-ball" onClick={() => saveData((x) => { x.baseline = { ...x.baseline, status: "approved", approvedAt: new Date().toISOString(), coachNote: note }; }, "Results approved")}>Approve results</button>
               ) : (
-                <button className="btn btn-ghost" onClick={() => saveData((d) => { d.baseline = { ...d.baseline, coachNote: note }; }, "Note saved")}>Save note</button>
+                <button className="btn btn-ghost" onClick={() => saveData((x) => { x.baseline = { ...x.baseline, coachNote: note }; }, "Note saved")}>Save note</button>
               )}
             </div>
           </>
         )}
       </div>
       <div className="grid cols-2" style={{ marginTop: 14 }}>
-        {TEST_GROUPS.map((g) => {
-          const rows = g.tests.filter(([k]) => R[k] != null);
+        {TESTS.map((g) => {
+          const rows = g.tests.map((t0) => ({ ...t0, sec: g.sec })).filter((t) => R[t.id] != null);
           return (
-            <div className="card" key={g.name} style={{ marginTop: 0 }}>
-              <h3 style={{ marginBottom: 8 }}>{g.name}</h3>
-              {rows.length ? <div className="rows">{rows.map(([k, l, u]) => <div className="row" key={k}><span>{l}</span><span>{fmt(R[k], u)}</span></div>)}</div>
-                : <p className="muted">No results yet.</p>}
+            <div className="card" key={g.sec}>
+              <h3 style={{ marginBottom: 8 }}>{g.sec}</h3>
+              {rows.length ? <div className="rows">{rows.map((t) => {
+                const rt = rateTest(t, d);
+                return (
+                  <div className="row" key={t.id}>
+                    <span>{t.name}{rt?.asym && <span className="flag"> · {rt.asym}</span>}</span>
+                    <span style={{ textAlign: "right" }}>{resultText(t, R[t.id])} {rt && <span className={`pill ${RCLS[rt.rating]}`} style={{ marginLeft: 6 }}>{RATING_LABEL[rt.rating]}</span>}</span>
+                  </div>
+                );
+              })}</div> : <p className="muted">No results yet.</p>}
             </div>
           );
         })}
-        {other.length > 0 && (
-          <div className="card" style={{ marginTop: 0 }}>
-            <h3 style={{ marginBottom: 8 }}>Other</h3>
-            <div className="rows">{other.map((k) => <div className="row" key={k}><span>{k}</span><span>{fmt(R[k], "")}</span></div>)}</div>
-          </div>
-        )}
       </div>
     </>
   );

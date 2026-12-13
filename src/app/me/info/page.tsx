@@ -1,0 +1,48 @@
+"use client";
+import Link from "next/link";
+import { useAuth } from "@/components/AuthProvider";
+import { usePlayer, WEEK } from "@/components/playerContext";
+import { planLabel } from "@/lib/athlete";
+
+export default function MyInfo() {
+  const { a, href, preview } = usePlayer();
+  const { profile, signOut } = useAuth();
+  const d = a.data || {}, ob = d.onboarding || {};
+  const wk = ob.week || {};
+  const fitDays = WEEK.filter((w) => (wk[w]?.fitness ?? 0) > 0);
+
+  function download() {
+    const blob = new Blob([JSON.stringify({ player: { name: `${a.first_name} ${a.last_name}`.trim(), email: a.email, plan: a.plan }, file: d }, null, 2)], { type: "application/json" });
+    const u = URL.createObjectURL(blob);
+    const l = document.createElement("a"); l.href = u; l.download = "durand-method-my-data.json"; l.click();
+    setTimeout(() => URL.revokeObjectURL(u), 1000);
+  }
+
+  return (
+    <>
+      <h1 className="phello">My info</h1>
+      <div className="pcard">
+        <div className="prow"><span>Name</span><span>{[a.first_name || d.contact?.firstName, a.last_name || d.contact?.lastName].filter(Boolean).join(" ") || "–"}</span></div>
+        <div className="prow"><span>Email</span><span>{a.email || "–"}</span></div>
+        {profile?.role === "parent" && <div className="prow"><span>Signed in as</span><span>Parent ({profile.email})</span></div>}
+        <div className="prow"><span>Plan</span><span>{planLabel(a.plan)}{a.status !== "active" ? ` · ${a.status}` : ""}</span></div>
+        <div className="prow"><span>Age</span><span>{d.profile?.age ?? "–"}</span></div>
+        <div className="prow"><span>Level</span><span>{d.profile?.level || "–"}</span></div>
+      </div>
+      <div className="pcard">
+        <h3>Your set-up</h3>
+        <div className="prow"><span>Courts</span><span>{Object.entries(ob.surfaces || {}).filter(([, v]) => +(v as number) > 0).map(([k, v]) => `${k} ${v}%`).join(" · ") || "–"}</span></div>
+        <div className="prow"><span>Fitness days</span><span>{fitDays.length ? fitDays.map((w) => `${w} ${wk[w].fitness}′`).join(" · ") : "–"}</span></div>
+        <div className="prow"><span>Where</span><span>{ob.where || "–"}</span></div>
+        <div className="prow"><span>Tournaments</span><span>{(ob.tournaments || []).length || "–"}</span></div>
+        <Link className="btn btn-ghostd btn-sm" style={{ marginTop: 12 }} href={href("/me/start")}>{ob.done ? "Edit my set-up" : "Set up my profile"}</Link>
+      </div>
+      <div className="pcard">
+        <h3>Your data</h3>
+        <p className="phelp" style={{ marginBottom: 10 }}>Only you, Sébastien and Phil can see it. Download a copy anytime; to delete your account, email us.</p>
+        <button className="btn btn-ghostd btn-sm" onClick={download}>Download my data</button>
+      </div>
+      {!preview && <p style={{ textAlign: "center", marginTop: 20 }}><button className="plink" onClick={signOut}>Sign out</button></p>}
+    </>
+  );
+}

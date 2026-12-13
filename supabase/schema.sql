@@ -274,7 +274,7 @@ begin
          'tournaments', jsonb_build_array(jsonb_build_object('name','Reno Open','date', to_char(d0 + 12, fmt),'surface','Hard','priority','A'))),
       'baseline', jsonb_build_object('status','approved','submittedAt', to_char(d0 - 35, fmt), 'approvedAt', to_char(d0 - 34, fmt),
          'coachNote','Great power, work on ankle mobility.',
-         'results', jsonb_build_object('ankflex', jsonb_build_object('R',9,'L',7), 'balopen', jsonb_build_object('R',75,'L',40),
+         'results', jsonb_build_object('dorsi', jsonb_build_object('R',9,'L',7), 'ankflex', jsonb_build_object('x',1), 'balopen', jsonb_build_object('R',75,'L',40),
            'jump1', jsonb_build_object('x',232), 'jump3', jsonb_build_object('x',690), 'shuttle', jsonb_build_object('x',8.4),
            'plank', jsonb_build_object('x',95), 'tread_speed', jsonb_build_object('x',15))),
       'sessions', jsonb_build_object(
@@ -296,7 +296,7 @@ begin
       'growth', jsonb_build_object('stage','During the growth spurt','heightTracking', jsonb_build_object('active', true, 'nextMeasureDue', to_char(d0 + 5, fmt))),
       'onboarding', jsonb_build_object('done', true, 'completedAt', to_char(d0 - 6, fmt), 'surfaces', jsonb_build_object('Clay', 80, 'Hard', 20)),
       'baseline', jsonb_build_object('status','submitted','submittedAt', (now() - interval '30 hours')::text,
-         'results', jsonb_build_object('ankflex', jsonb_build_object('R',12,'L',12), 'balopen', jsonb_build_object('R',90,'L',85),
+         'results', jsonb_build_object('dorsi', jsonb_build_object('R',12,'L',12), 'ankflex', jsonb_build_object('x',2), 'balopen', jsonb_build_object('R',90,'L',85),
            'jump1', jsonb_build_object('x',158), 'shuttle', jsonb_build_object('x',10.1), 'star', jsonb_build_object('x',19.5)))
     ));
 

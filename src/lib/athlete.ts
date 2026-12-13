@@ -144,23 +144,3 @@ export function leadAlerts(l: Lead): Alert[] {
   return [];
 }
 
-/* ---------- tests ---------- */
-export const TEST_GROUPS: { name: string; tests: [string, string, string][] }[] = [
-  { name: "Mobility", tests: [
-    ["ankflex", "Ankle dorsiflexion", "cm"], ["dorsi", "Ankle dorsiflexion (alt.)", "cm"], ["hipint", "Hip internal rotation", ""], ["hipext", "Hip extension", ""],
-    ["rot", "Trunk rotation", ""], ["shoulders", "Shoulder mobility", ""], ["cuff", "Rotator cuff", ""], ["lats", "Lats", ""],
-    ["hams", "Hamstrings", ""], ["adduct", "Adductors", ""], ["lowback", "Lower back", ""], ["squat", "Deep squat", ""], ["post", "Posture", ""] ] },
-  { name: "Balance", tests: [["balopen", "Balance, eyes open", "s"], ["balclosed", "Balance, eyes closed", "s"]] },
-  { name: "Strength and power", tests: [
-    ["jump1", "Long jump", "cm"], ["jump3", "Triple jump", "cm"], ["legext", "Leg extension", "kg"], ["legcurl", "Leg curl", "kg"],
-    ["legpress", "Leg press", "kg"], ["rowing", "Row", "kg"], ["bench", "Bench press", "kg"], ["chair", "Wall sit", "s"], ["plank", "Plank", "s"] ] },
-  { name: "Speed", tests: [["shuttle", "Shuttle run", "s"], ["star", "Star drill", "s"]] },
-  { name: "Cardio", tests: [["interval", "Interval test", "reps"], ["tread_speed", "Treadmill", "km/h"]] },
-];
-
-/* Left/right flag: 15%+ difference (V1 rule). */
-export function lrFlag(r: { R?: number; L?: number } | undefined) {
-  if (!r || r.R == null || r.L == null) return false;
-  const R = +r.R, L = +r.L, m = Math.max(R, L);
-  return m > 0 && Math.abs(R - L) / m >= 0.15;
-}

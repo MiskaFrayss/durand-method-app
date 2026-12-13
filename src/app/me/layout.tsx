@@ -1,0 +1,100 @@
+"use client";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useAuth } from "@/components/AuthProvider";
+import { Mark } from "@/components/Logo";
+import { PlayerCtx, type PlayerData } from "@/components/playerContext";
+import { getAthlete, getMyAthlete, updateAthlete } from "@/lib/data";
+import { fullName, type Athlete, type AthleteData } from "@/lib/athlete";
+
+const TABS = [
+  { path: "/me", label: "Today", icon: "◉" },
+  { path: "/me/tests", label: "Tests", icon: "◈" },
+  { path: "/me/check", label: "Check", icon: "♡" },
+  { path: "/me/info", label: "My info", icon: "☰" },
+];
+
+export default function PlayerLayout({ children }: { children: ReactNode }) {
+  const { ready, profile, session } = useAuth();
+  const router = useRouter();
+  const path = usePathname();
+  const [a, setA] = useState<Athlete | null | undefined>(undefined);
+  const [asId, setAsId] = useState<string | null>(null);
+  const [saving, setSaving] = useState<PlayerData["saving"]>("");
+  const latest = useRef<Athlete | null>(null);
+  const staff = profile?.role === "admin" || profile?.role === "coach";
+
+  useEffect(() => {
+    if (!ready) return;
+    if (!profile) { router.replace("/login"); return; }
+    const as = new URLSearchParams(window.location.search).get("as");
+    setAsId(as);
+    const load = as && staff ? getAthlete(as) : staff ? Promise.resolve(null) : getMyAthlete(session?.user.id ?? "demo");
+    load.then((x) => { latest.current = x; setA(x); }).catch(() => setA(null));
+  }, [ready, profile, session, staff, router]);
+
+  const preview = !!(staff && asId);
+  /* Staff may try things out on TEST players only, never on a real player's file. */
+  const readOnly = preview && !a?.is_test;
+
+  const save = useCallback(async (fn: (d: AthleteData) => void) => {
+    const cur = latest.current;
+    if (!cur || readOnly) return;
+    const d = JSON.parse(JSON.stringify(cur.data || {}));
+    fn(d);
+    d.updatedAt = new Date().toISOString();
+    const next = { ...cur, data: d };
+    latest.current = next; setA(next);
+    setSaving("saving");
+    try { await updateAthlete(cur.id, { data: d }); setSaving("saved"); setTimeout(() => setSaving((s) => (s === "saved" ? "" : s)), 1500); }
+    catch { setSaving("error"); }
+  }, [readOnly]);
+
+  const href = (p: string) => (asId && staff ? `${p}?as=${asId}` : p);
+
+  if (!ready || a === undefined) return <div className="papp"><div className="pcenter">Loading…</div></div>;
+
+  if (!a) {
+    return (
+      <div className="papp"><div className="pwrap" style={{ paddingTop: 60 }}>
+        <div className="pcard">
+          <h2>{staff ? "Coach account" : "We couldn't find your player file"}</h2>
+          <p className="pmuted" style={{ marginTop: 8 }}>
+            {staff ? "Your login is a coach login. To see the app as a player, open a player in the dashboard and tap \"Open player view\"."
+              : "Sign out and sign in with the email you used when you joined. Still stuck? Email us and we'll sort it out."}
+          </p>
+          {staff && <p style={{ marginTop: 14 }}><Link className="btn btn-ball" href="/coach/players">Go to players</Link></p>}
+        </div>
+      </div></div>
+    );
+  }
+
+  const inSetup = path === "/me/start";
+  return (
+    <PlayerCtx.Provider value={{ a, save, saving, preview, readOnly, href }}>
+      <div className="papp">
+        {preview && (
+          <div className="previewbar">
+            Player view: <b>{fullName(a)}</b>{readOnly ? " · read-only (real player)" : " · test player, changes are saved"}
+            <Link href={`/coach/players/${a.id}`}>Back to dashboard</Link>
+          </div>
+        )}
+        <header className="phead2">
+          <Link href={href("/me")} className="pbrand"><Mark size={28} /><span>Durand<em>Method</em></span></Link>
+          <span className={`psave ${saving}`}>{saving === "saving" ? "Saving…" : saving === "saved" ? "Saved ✓" : saving === "error" ? "Not saved, check your connection" : ""}</span>
+        </header>
+        <main className="pwrap">{children}</main>
+        {!inSetup && (
+          <nav className="ptabs">
+            {TABS.map((t) => (
+              <Link key={t.path} href={href(t.path)} aria-current={path === t.path ? "page" : undefined}>
+                <span aria-hidden="true">{t.icon}</span>{t.label}
+              </Link>
+            ))}
+          </nav>
+        )}
+      </div>
+    </PlayerCtx.Provider>
+  );
+}
