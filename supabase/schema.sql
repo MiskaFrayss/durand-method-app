@@ -219,6 +219,14 @@ create policy settings_read  on public.settings for select using (auth.uid() is 
 create policy settings_write on public.settings for all
   using (public.my_role() = 'admin') with check (public.my_role() = 'admin');
 
+-- ---------- Table permissions ----------
+-- Newer Supabase projects don't grant these automatically. The access
+-- rules above still decide which rows each person can see or change.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant insert on public.leads to anon;
+grant execute on all functions in schema public to anon, authenticated;
+
 -- ---------- Default settings ----------
 insert into public.settings (key, value) values
   ('prices', '{"baseline":0,"rally":0,"match_play":0,"tour":0}'),
