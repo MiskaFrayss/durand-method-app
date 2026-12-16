@@ -11,7 +11,8 @@ import {
 } from "@/lib/athlete";
 import { readinessInfo } from "@/lib/readiness";
 import { Trend } from "@/components/Trend";
-import { TESTS, rateTest, resultText, progress, draftNote, RATING_LABEL, type Rating } from "@/lib/tests";
+import { TESTS, rateTest, resultText, progress, draftNote, RATING_LABEL, testById, type Rating } from "@/lib/tests";
+import { postureNotes } from "@/lib/pose";
 
 const TABS = [["profile", "Profile"], ["tests", "Tests"], ["program", "Program"], ["checkins", "Check-ins"], ["videos", "Videos"], ["notes", "Private notes"]] as const;
 type Tab = (typeof TABS)[number][0];
@@ -193,6 +194,7 @@ function TestsTab({ a, saveData }: { a: Athlete; saveData: (fn: (d: Athlete["dat
           </>
         )}
       </div>
+      <CameraCard d={d} />
       <div className="grid cols-2" style={{ marginTop: 14 }}>
         {TESTS.map((g) => {
           const rows = g.tests.map((t0) => ({ ...t0, sec: g.sec })).filter((t) => R[t.id] != null);
@@ -203,7 +205,7 @@ function TestsTab({ a, saveData }: { a: Athlete; saveData: (fn: (d: Athlete["dat
                 const rt = rateTest(t, d);
                 return (
                   <div className="row" key={t.id}>
-                    <span>{t.name}{rt?.asym && <span className="flag"> · {rt.asym}</span>}</span>
+                    <span>{t.name}{b.camera?.[t.id] && <span title="Measured by camera"> 📷</span>}{rt?.asym && <span className="flag"> · {rt.asym}</span>}</span>
                     <span style={{ textAlign: "right" }}>{resultText(t, R[t.id])} {rt && <span className={`pill ${RCLS[rt.rating]}`} style={{ marginLeft: 6 }}>{RATING_LABEL[rt.rating]}</span>}</span>
                   </div>
                 );
@@ -213,6 +215,39 @@ function TestsTab({ a, saveData }: { a: Athlete; saveData: (fn: (d: Athlete["dat
         })}
       </div>
     </>
+  );
+}
+
+/* ---------- Camera measurements ---------- */
+/* What the phone measured: the number, the position faults it saw, and the photo of the best hold,
+   so Sébastien can check each measurement at a glance. */
+function CameraCard({ d }: { d: Athlete["data"] }) {
+  const cam = d?.baseline?.camera || {}, post = d?.baseline?.posture;
+  const ids = Object.keys(cam);
+  if (!ids.length && !post) return null;
+  const sideName: Record<string, string> = { R: "Right", L: "Left", x: "" };
+  return (
+    <div className="card" style={{ marginTop: 14 }}>
+      <h2>Camera measurements</h2>
+      <p className="muted" style={{ margin: "4px 0 12px" }}>Measured on the player&apos;s phone (2D body tracking, about ±5° or ±2 cm). The score was filled in automatically: check the photo and change the result if it looks wrong.</p>
+      {post && (
+        <div className="camrow">
+          <div className="camimgs">{post.imgFront && <img src={post.imgFront} alt="Posture, front" />}{post.imgSide && <img src={post.imgSide} alt="Posture, side" />}</div>
+          <div><b>Standing posture</b>
+            <p className="muted">Shoulders {post.shoulderTilt ?? "–"}° · hips {post.hipTilt ?? "–"}° · head tilt {post.headTilt ?? "–"}° · head forward {post.headForward ?? "–"}°</p>
+            <p>{postureNotes(post).join(", ") || "Nothing to flag."}</p></div>
+        </div>
+      )}
+      {ids.map((id) => Object.entries(cam[id] as Record<string, { value?: number; unit?: string; summary?: string; issues?: string[]; img?: string; painful?: boolean; at?: string }>).map(([side, m]) => (
+        <div className="camrow" key={id + side}>
+          <div className="camimgs">{m.img && <img src={m.img} alt="" />}</div>
+          <div><b>{testById(id)?.name}{sideName[side] ? `: ${sideName[side]}` : ""}</b>
+            <p>{m.painful ? "Painful: stopped" : m.summary}</p>
+            {!!m.issues?.length && <p className="flag">{m.issues.join(". ")}</p>}
+            <p className="muted" style={{ fontSize: 12 }}>{m.at ? String(m.at).slice(0, 10) : ""}</p></div>
+        </div>
+      )))}
+    </div>
   );
 }
 

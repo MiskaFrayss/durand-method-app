@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { usePlayer } from "@/components/playerContext";
 import { Stopwatch } from "@/components/Stopwatch";
 import { TESTS, ALL_TESTS, rateTest, resultText, progress, RATING_LABEL, type TestDef, type Result, type Rating } from "@/lib/tests";
@@ -7,7 +8,7 @@ import { TESTS, ALL_TESTS, rateTest, resultText, progress, RATING_LABEL, type Te
 const RCLS: Record<Rating, string> = { pain: "r-pain", weak: "r-weak", ok: "r-ok", strong: "r-strong" };
 
 export default function Tests() {
-  const { a, save, readOnly } = usePlayer();
+  const { a, save, readOnly, href } = usePlayer();
   const d = a.data || {}, b = d.baseline || {};
   const sent = b.status === "submitted" || b.status === "approved";
   const [results, setResults] = useState<Record<string, Result>>(b.results || {});
@@ -105,6 +106,12 @@ export default function Tests() {
       <h1 className="phello">Baseline tests</h1>
       <p className="pmuted">Over 1 or 2 days, warmed up, with someone to help you measure. Results save as you type.</p>
       <div className="pbar"><i style={{ width: `${(done / total) * 100}%` }} /></div>
+      {(
+        <Link className="pcard camcta" href={href("/me/tests/camera")}>
+          <span className="camcta-ic" aria-hidden="true">📷</span>
+          <span><b>Do the mobility tests with your camera</b><br /><span className="phelp">Prop up your phone and follow the voice: it measures your angles and posture and fills in the results for you.</span></span>
+        </Link>
+      )}
       <p className="phelp" style={{ marginBottom: 14 }}>{done} of {total} done. Can&apos;t do one (no gym, no court)? Tap &quot;I can&apos;t do this one&quot;.</p>
 
       {TESTS.map((g) => {
@@ -121,7 +128,7 @@ export default function Tests() {
                   <button type="button" className="ptesthead" onClick={() => setOpen(isOpen ? null : t.id)} aria-expanded={isOpen}>
                     <span className="tick">{ok ? "✓" : ""}</span>
                     <span className="tname">{t.name}{t.gym && <small> · gym</small>}{t.court && <small> · court</small>}</span>
-                    <span className="tval">{skipped[t.id] ? "skipped" : results[t.id] ? resultText(t, results[t.id]) : ""}</span>
+                    <span className="tval">{skipped[t.id] ? "skipped" : results[t.id] ? (b.camera?.[t.id] ? "📷 " : "") + resultText(t, results[t.id]) : ""}</span>
                   </button>
                   {isOpen && (
                     <div className="ptestbody">
