@@ -14,13 +14,13 @@ export const J = {
   nose: 0, earL: 7, earR: 8, shL: 11, shR: 12, elL: 13, elR: 14, wrL: 15, wrR: 16, ixL: 19, ixR: 20,
   hipL: 23, hipR: 24, knL: 25, knR: 26, anL: 27, anR: 28, heL: 29, heR: 30, ftL: 31, ftR: 32,
 } as const;
-const sideIdx = (s: "R" | "L") => s === "L"
+export const sideIdx = (s: "R" | "L") => s === "L"
   ? { ear: J.earL, sh: J.shL, el: J.elL, wr: J.wrL, ix: J.ixL, hip: J.hipL, kn: J.knL, an: J.anL, he: J.heL, ft: J.ftL }
   : { ear: J.earR, sh: J.shR, el: J.elR, wr: J.wrR, ix: J.ixR, hip: J.hipR, kn: J.knR, an: J.anR, he: J.heR, ft: J.ftR };
-const other = (s: "R" | "L") => (s === "R" ? "L" : "R");
+export const other = (s: "R" | "L") => (s === "R" ? "L" : "R");
 
 const DEG = 180 / Math.PI;
-const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
+export const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 /** Angle at b, in degrees (0–180). */
 export const angAt = (a: Pt, b: Pt, c: Pt) => {
   const u = { x: a.x - b.x, y: a.y - b.y }, v = { x: c.x - b.x, y: c.y - b.y };
@@ -30,24 +30,25 @@ export const angAt = (a: Pt, b: Pt, c: Pt) => {
 /** Angle between two segments a1→a2 and b1→b2. */
 const angBetween = (a1: Pt, a2: Pt, b1: Pt, b2: Pt) => angAt({ x: a2.x - a1.x, y: a2.y - a1.y, v: 1 }, { x: 0, y: 0, v: 1 }, { x: b2.x - b1.x, y: b2.y - b1.y, v: 1 });
 /** Angle of a→b from straight up (0 = vertical). */
-const fromVertical = (a: Pt, b: Pt) => Math.abs(Math.atan2(b.x - a.x, -(b.y - a.y)) * DEG);
+export const fromVertical = (a: Pt, b: Pt) => Math.abs(Math.atan2(b.x - a.x, -(b.y - a.y)) * DEG);
 /** Tilt of a line a–b from horizontal, signed (+ = b lower in the image). */
-const tilt = (a: Pt, b: Pt) => { let t = Math.atan2(b.y - a.y, Math.abs(b.x - a.x)) * DEG; if (Math.abs(t) > 90) t = 180 - t; return t; };
+export const tilt = (a: Pt, b: Pt) => { let t = Math.atan2(b.y - a.y, Math.abs(b.x - a.x)) * DEG; if (Math.abs(t) > 90) t = 180 - t; return t; };
 const avg = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / (xs.length || 1);
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
 
 /* -------------------------------------------------------------------------- */
 /* Measuring = per frame: a value (or null) and what's wrong with the position. */
+export type Unit = "°" | "cm" | "sec" | "kg" | "reps" | "km/h";
 export interface Reading { v: number | null; issues: string[]; extra?: Record<string, number | boolean> }
 export interface Outcome {
   id: string; side: Side;
-  value: number; unit: "°" | "cm"; score: number | null; // score: index on the test's scale (null for cm tests)
+  value: number; unit: Unit; score: number | null; // score: index on the test's scale (null for cm tests)
   summary: string; issues: string[]; extra?: Record<string, number>;
 }
-export interface Ctx { heightCm: number; cal: Record<string, number> }
+export interface Ctx { heightCm: number; cal: Record<string, number>; kg?: number; line?: [Pt, Pt] | null }
 
 export interface CamTest {
-  id: string; name: string; view: "side" | "front" | "back";
+  id: string; name: string; view: "side" | "front" | "back" | "court" | "none";
   /** Where to put the phone. */
   place: string;
   /** What the player does. Spoken too. */
@@ -60,6 +61,8 @@ export interface CamTest {
   calib?: { sec: number; say: string; take: (f: Frame, s: Side) => Record<string, number> | null };
   windowSec: number; holdSec: number; better: "high" | "low"; unit: "°" | "cm";
   read: (f: Frame, s: Side, c: Ctx) => Reading;
+  /** Results this test fills (defaults to [id]). */
+  fills?: string[];
   /** Turn the recorded readings into one or more results. Default: best held value + scale(). */
   finish?: (rec: Rec[], s: Side, c: Ctx) => Outcome[];
   scale?: (v: number) => number;
@@ -140,7 +143,7 @@ export const CAM_TESTS: CamTest[] = [
     },
   },
   {
-    id: "squat", name: "Deep squat (heels and stick)", view: "side", sides: false, unit: "°", better: "low", windowSec: 20, holdSec: 1,
+    id: "squat", name: "Deep squat (heels and stick)", fills: ["squat_heel", "squat_stick"], view: "side", sides: false, unit: "°", better: "low", windowSec: 20, holdSec: 1,
     place: "Same spot: phone 2–3 m to your side, whole body in the frame.",
     doIt: "Stick overhead, arms straight, feet shoulder-width. Squat down slowly as deep as you can, 2 or 3 times.",
     need: () => [J.hipR, J.hipL, J.knR, J.knL, J.anR, J.anL, J.shR, J.shL],
@@ -339,15 +342,13 @@ function hipRot(f: Frame, s: Side, c: Ctx): Reading {
   return { v: Math.acos(Math.max(0, Math.min(1, r / c.cal.ratio))) * DEG, issues };
 }
 /** The body side facing the camera (better seen). */
-function best(f: Frame) {
+export function best(f: Frame) {
   const L = [J.shL, J.hipL, J.knL, J.anL].reduce((s, i) => s + f.p[i].v, 0), R = [J.shR, J.hipR, J.knR, J.anR].reduce((s, i) => s + f.p[i].v, 0);
   return sideIdx(L > R ? "L" : "R");
 }
 /** Trunk lean from vertical, signed so a backward lean is consistent whichever way the player faces. */
 function lean(hip: Pt, sh: Pt) { return Math.atan2(sh.x - hip.x, hip.y - sh.y) * DEG; }
 
-export const camTest = (id: string) => CAM_TESTS.find((t) => t.id === id)!;
-export const CAM_IDS = new Set(["post", "squat_heel", "squat_stick", "lats", "dorsi", "shoulders", "hams", "hipint", "hipext", "lowback", "adduct", "rot"]);
 
 /** Default finish: best held value, mapped on the scale. */
 export function finishTest(t: CamTest, rec: Rec[], s: Side, c: Ctx): Outcome[] {

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePlayer } from "@/components/playerContext";
 import { Stopwatch } from "@/components/Stopwatch";
+import { guidedFor } from "@/lib/camtests";
 import { TESTS, ALL_TESTS, rateTest, resultText, progress, RATING_LABEL, type TestDef, type Result, type Rating } from "@/lib/tests";
 
 const RCLS: Record<Rating, string> = { pain: "r-pain", weak: "r-weak", ok: "r-ok", strong: "r-strong" };
@@ -109,7 +110,7 @@ export default function Tests() {
       {(
         <Link className="pcard camcta" href={href("/me/tests/camera")}>
           <span className="camcta-ic" aria-hidden="true">📷</span>
-          <span><b>Do the mobility tests with your camera</b><br /><span className="phelp">Prop up your phone and follow the voice: it measures your angles and posture and fills in the results for you.</span></span>
+          <span><b>Do your tests with the camera</b><br /><span className="phelp">Prop up your phone and follow the voice: it measures angles, times, jumps and reps, checks your form and fills in the results for you.</span></span>
         </Link>
       )}
       <p className="phelp" style={{ marginBottom: 14 }}>{done} of {total} done. Can&apos;t do one (no gym, no court)? Tap &quot;I can&apos;t do this one&quot;.</p>
@@ -133,6 +134,10 @@ export default function Tests() {
                   {isOpen && (
                     <div className="ptestbody">
                       <ol>{t.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+                      {guidedFor(t.id) && !readOnly && (
+                        <Link className="btn btn-ghostd camone" href={`${href("/me/tests/camera")}${href("/me/tests/camera").includes("?") ? "&" : "?"}only=${guidedFor(t.id)!.id}`}>
+                          {guidedFor(t.id)!.noCamera ? "▶ Run it with the voice guide" : "📷 Measure it with the camera"}</Link>
+                      )}
                       {timed(t) && <p className="phelp">Use the timer: after each try tap &quot;Use&quot;. We keep your best time automatically.</p>}
                       {!skipped[t.id] && (t.sides ? (
                         <div className="sides">

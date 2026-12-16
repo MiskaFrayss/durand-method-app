@@ -18,6 +18,10 @@ interface Props {
   /** Points to highlight (the ones the test needs). */
   focus?: number[];
   onStatus?: (s: "loading" | "ready" | "error", msg?: string) => void;
+  /** Lines to draw, in video pixels (e.g. the finish line). */
+  lines?: { a: { x: number; y: number }; b: { x: number; y: number } }[];
+  /** Tap on the picture, in video pixels. */
+  onTap?: (x: number, y: number) => void;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -40,12 +44,13 @@ async function getLandmarker() {
   return landmarkerP;
 }
 
-export const PoseCam = forwardRef<PoseCamHandle, Props>(function PoseCam({ facing, onFrame, focus, onStatus }, ref) {
+export const PoseCam = forwardRef<PoseCamHandle, Props>(function PoseCam({ facing, onFrame, focus, onStatus, lines, onTap }, ref) {
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const cb = useRef(onFrame); cb.current = onFrame;
   const st = useRef(onStatus); st.current = onStatus;
   const foc = useRef(focus); foc.current = focus;
+  const lns = useRef(lines); lns.current = lines;
   const [err, setErr] = useState("");
 
   useImperativeHandle(ref, () => ({
@@ -101,6 +106,11 @@ export const PoseCam = forwardRef<PoseCamHandle, Props>(function PoseCam({ facin
               }
             }
           } catch { /* skip a bad frame */ }
+          for (const l of lns.current || []) {
+            ctx.strokeStyle = "#e6e550"; ctx.lineWidth = Math.max(4, W / 200); ctx.setLineDash([W / 60, W / 90]);
+            ctx.beginPath(); ctx.moveTo(l.a.x, l.a.y); ctx.lineTo(l.b.x, l.b.y); ctx.stroke(); ctx.setLineDash([]);
+            for (const q of [l.a, l.b]) { ctx.fillStyle = "#e6e550"; ctx.beginPath(); ctx.arc(q.x, q.y, W / 90, 0, Math.PI * 2); ctx.fill(); }
+          }
           ctx.restore();
           cb.current(frame, now / 1000);
         };
@@ -118,7 +128,13 @@ export const PoseCam = forwardRef<PoseCamHandle, Props>(function PoseCam({ facin
   return (
     <div className="camwrap">
       <video ref={video} playsInline muted style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
-      <canvas ref={canvas} className="camcanvas" />
+      <canvas ref={canvas} className="camcanvas" onClick={(e) => {
+        if (!onTap || !canvas.current) return;
+        const r = canvas.current.getBoundingClientRect(), c = canvas.current;
+        let x = ((e.clientX - r.left) / r.width) * c.width; const y = ((e.clientY - r.top) / r.height) * c.height;
+        if (facing === "user") x = c.width - x;
+        onTap(x, y);
+      }} style={onTap ? { cursor: "crosshair" } : undefined} />
       {err && <div className="camerr">{err}</div>}
     </div>
   );
