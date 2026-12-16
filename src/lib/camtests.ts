@@ -30,6 +30,9 @@ export interface GuidedTest {
   fills: string[];
   make: (s: Side, c: Ctx) => Engine;
   note?: string;             // extra line on the set-up card
+  img?: string;              // demo picture (public/tests)
+  video?: string;            // demo video, when Sébastien has filmed it (public/tests/<id>.mp4)
+  measures?: string;         // what the app measures, in one line
 }
 
 const r0 = Math.round, r1 = (x: number) => Math.round(x * 10) / 10;
@@ -502,6 +505,25 @@ export const GUIDED: GuidedTest[] = [
     doIt: "2% incline. The voice gives you each stage: start at 8 km/h (5.0 mph), +1 km/h every minute, 30 seconds rest between stages. Tap \"I stopped\" when you stop.",
     need: () => [], make: () => treadmillEngine() },
 ];
+/* Demo pictures (Sébastien's test sheet) and what each test measures, for the set-up screen. */
+const IMG: Record<string, string> = { squat: "squat", tread_speed: "treadmill" };
+const MEASURES: Record<string, string> = {
+  "posture-front": "How level your shoulders, hips and head are.", "posture-side": "Whether your head sits forward of your shoulders.",
+  post: "How close your fingertips get to the floor, legs straight.", squat: "Whether your heels stay down and the stick stays in line with your back.",
+  lats: "How far your straight arms go back toward the wall without arching your back.", dorsi: "How far your toes can be from the wall with the knee touching it.",
+  shoulders: "The gap between your fingers behind your back.", hams: "How high your straight leg goes.",
+  hipint: "How far your foot swings out while the knee stays still.", hipext: "How far your foot swings in while the knee stays still.",
+  lowback: "How far you can push up with your hips on the floor.", adduct: "The angle between your legs.", rot: "How far your shoulders turn while your hips stay still.",
+  balopen: "How long you stay on one leg. Best of 3.", balclosed: "How long you stay on one leg, eyes closed. Best of 3.",
+  jump1: "The distance from the line to your heels. Best of 3.", jump3: "The distance from the line to your heels. Best of 3.",
+  legext: "Your clean, full-range reps at the weight you enter.", legcurl: "Your clean, full-range reps at the weight you enter.",
+  legpress: "Your clean, full-range reps at the weight you enter.", rowing: "Your clean, full-range reps at the weight you enter.",
+  bench: "Your clean, full-range reps at the weight you enter.", chair: "How long you hold 90° against the wall.", plank: "How long you hold a straight plank.",
+  shuttle: "Your time, from your first move to the finish line. Best of 3.", star: "Your time, from your first move back to the middle. Best of 3.",
+  interval: "How many 20-second reps you complete at the pace.", tread_speed: "The last stage you complete.",
+};
+for (const g of GUIDED) { if (!g.id.startsWith("posture")) g.img = `/tests/${IMG[g.id] || g.id}.jpg`; g.measures = MEASURES[g.id]; }
+
 export const guidedById = (id: string) => GUIDED.find((g) => g.id === id);
 /** The guided test that fills a Baseline result. */
 export const guidedFor = (testId: string) => GUIDED.find((g) => g.fills.includes(testId));

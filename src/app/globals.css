@@ -342,3 +342,5 @@ input[type="range"] { accent-color: var(--ball); width: 100%; }
 .camone { justify-self: start; font-size: 14px; }
 .camaction { width: 100%; margin-top: 12px; font-size: 20px; padding: 18px; }
 .camvoice { text-align: center; }
+.camdemo { width: 100%; max-height: 300px; object-fit: contain; background: #fff; border-radius: 10px; display: block; }
+.camstart { width: 100%; margin-top: 14px; position: sticky; bottom: 78px; z-index: 5; box-shadow: 0 4px 18px rgba(0,0,0,.35); font-size: 17px; padding: 14px; }

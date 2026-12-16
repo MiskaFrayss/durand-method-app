@@ -26,12 +26,13 @@ function speak(text: string) {
 const talking = () => { try { return window.speechSynthesis.speaking; } catch { return false; } };
 /** Everything a player needs to hear to set up a test, read out so they don't have to read from 3 meters away. */
 const briefing = (s: Step, first = false) => [
-  `${first ? "Let's go. " : "Next: "}${stepName(s)}.`,
-  s.g.noCamera ? s.g.place : `Set up the phone: ${s.g.place}`,
+  `${first ? "Let's go. " : "Next test: "}${stepName(s)}.`,
+  s.g.noCamera ? s.g.place : `Phone: ${s.g.place}`,
   s.g.input === "kg" ? "Type the weight on the screen first." : "",
   s.g.tapLine ? "Then tap the finish line on the picture: one end, then the other." : "",
-  `Then: ${s.g.doIt}`,
-  s.g.noCamera ? "Tap Ready to start." : "When the phone is set and you're in place, raise one hand above your head to start, or tap Ready.",
+  s.g.measures ? `We measure: ${s.g.measures}` : "",
+  `How to do it: ${s.g.doIt}`,
+  "Tap Start the test when you're ready.",
 ].filter(Boolean).join(" ");
 /** What's missing from the picture, in words. */
 function framingTip(f: Frame | null, need: number[], view: GuidedTest["view"]) {
@@ -101,8 +102,8 @@ export default function GuidedTests() {
     setOutcomes([]); setPhoto(null); setPaused(false); setNextIn(0); setAction(null);
     const s = steps[i]; if (!s) return;
     if (s.g.noCamera) { speak(`${stepName(s)}. ${s.g.doIt}`); startMeasure(s); return; }
-    go("count"); e.countFrom = -1; e.lastCount = -1;
-    speak(auto && s.g.switchSides ? `${stepName(s)}. ${s.g.switchSides} ${s.g.doIt} Get in position.` : "Get in position.");
+    go("find");
+    speak(auto && s.g.switchSides ? `${stepName(s)}. ${s.g.switchSides} I'll tell you when I can see you.` : "Go to your spot. I'll tell you when I can see you.");
   }, [steps, i, go, startMeasure]);
 
   const finish = useCallback(() => {
@@ -110,7 +111,10 @@ export default function GuidedTests() {
     const o = e.engine ? e.engine.finish() : [];
     e.engine = null; setAction(null);
     setOutcomes(o); setPhoto(e.snap ?? (steps[i]?.g.noCamera ? null : cam.current?.snapshot() ?? null)); setNextIn(o.length ? 7 : 0);
-    if (!o.length) speak("I couldn't get a clean result. Try again, or enter it by hand.");
+    const nx = steps[i + 1];
+    const label = (x: Outcome) => { const td = testById(x.id); return x.score != null && td?.scale ? `: ${td.scale[x.score]}` : ""; };
+    speak(o.length ? `Well done! Your result: ${o.map((x) => x.summary + label(x)).join(". ")}. ${nx ? `Next: ${stepName(nx)}.` : "That was the last one."}`
+      : "I couldn't get a clean result. Tap Redo to try again, or enter it by hand.");
     go("result");
   }, [steps, i, go]);
 
@@ -138,8 +142,8 @@ export default function GuidedTests() {
       ui({ msg: "Get in position", count: t >= e.countFrom ? Math.max(0, left) : undefined });
       if (t >= e.countFrom + 3) go("find");
     } else if (e.phase === "find") {
-      if (visible && f) { e.seen += 1; if (e.seen > 8) {
-        if (s.g.calib) { speak(s.g.calib.say); go("calib"); } else startMeasure(s);
+      if (visible && f) { e.seen += 1; ui({ msg: "I can see you…" }); if (e.seen > 20) {
+        if (s.g.calib) { speak(`Good, I can see you. ${s.g.calib.say}`); go("calib"); } else { speak("Good, I can see you. Go!"); startMeasure(s); }
       } }
       else { e.seen = 0; const tip = framingTip(f, need, s.g.view); ui({ msg: tip }); say(tip); }
     } else if (e.phase === "calib" && s.g.calib) {
@@ -154,7 +158,7 @@ export default function GuidedTests() {
       }
     } else if (e.phase === "measure" && e.engine) {
       const r = e.engine.frame(f, visible, t);
-      if (r.say) speak(r.say);
+      if (r.say && !r.done) speak(r.say);
       if (r.snap && !s.g.noCamera) e.snap = cam.current?.snapshot() ?? e.snap;
       ui({ msg: r.msg, big: r.big, unit: r.unit, prog: r.prog, left: r.left });
       if (r.done) finish();
@@ -319,7 +323,7 @@ export default function GuidedTests() {
   const g = s.g;
   const needKg = g.input === "kg" && !(+(kg[g.id] || 0) > 0);
   const needLine = !!g.tapLine && line.length < 2;
-  const showCam = !g.noCamera;
+  const showCam = !g.noCamera && (phase !== "intro" || !!g.tapLine);
   return (
     <>
       <div className="camtop">
@@ -330,10 +334,14 @@ export default function GuidedTests() {
 
       {phase === "intro" && (
         <div className="pcard">
-          <p className="eyebrow">Set up the phone · {VIEW[g.view]}</p>
-          <p style={{ fontSize: 17, fontWeight: 600, marginTop: 4 }}>{g.place}</p>
-          <p className="eyebrow" style={{ marginTop: 14 }}>Then</p>
-          <p>{g.doIt}</p>
+          {g.video ? <video className="camdemo" src={g.video} autoPlay loop muted playsInline poster={g.img} />
+            : g.img ? <img className="camdemo" src={g.img} alt={`${g.name}: how to do it`} /> : null}
+          <h2 style={{ marginTop: 10 }}>{stepName(s)}</h2>
+          {g.measures && <p className="pmuted">{g.measures}</p>}
+          <p className="eyebrow" style={{ marginTop: 14 }}>How to do it</p>
+          <p style={{ fontSize: 17 }}>{g.doIt}</p>
+          <p className="eyebrow" style={{ marginTop: 14 }}>Phone · {VIEW[g.view]}</p>
+          <p>{g.place}</p>
           {g.note && <p className="phelp" style={{ marginTop: 8 }}>{g.note}</p>}
           {g.input === "kg" && (
             <div style={{ marginTop: 12 }}>
@@ -346,8 +354,8 @@ export default function GuidedTests() {
           )}
           {g.tapLine && <p className="pwarn" style={{ marginTop: 12 }}>{line.length < 2 ? `Tap the finish line on the picture below: ${line.length ? "now the other end" : "one end, then the other"}. ` : "Finish line set. "}
             {line.length > 0 && <button type="button" className="plink" onClick={() => setLine([])}>Redo the line</button>}</p>}
-          <button className="btn btn-ball" style={{ width: "100%", marginTop: 14 }} disabled={needKg || needLine} onClick={() => startStep(false)}>
-            {g.noCamera ? "Ready: start" : "Ready (or raise a hand above your head)"}</button>
+          <button className="btn btn-ball camstart" disabled={needKg || needLine} onClick={() => startStep(false)}>
+            I&apos;m ready: start the test</button>
           {needKg && <p className="phelp" style={{ marginTop: 6 }}>Enter the weight first.</p>}
           <div className="pnav"><button className="plink" onClick={() => speak(briefing(s))}>🔊 Hear it again</button>
             <button className="plink" onClick={byHand}>I&apos;ll do this one by hand</button></div>
@@ -359,9 +367,6 @@ export default function GuidedTests() {
           <PoseCam ref={cam} facing={facing} onFrame={onFrame} focus={g.need(s.side)} onStatus={(x) => setCamStatus(x)}
             lines={line.length === 2 ? [{ a: line[0], b: line[1] }] : line.length === 1 ? [{ a: line[0], b: line[0] }] : []}
             onTap={phase === "intro" && g.tapLine ? (x, y) => setLine((l) => (l.length >= 2 ? [{ x, y, v: 1 }] : [...l, { x, y, v: 1 }])) : undefined} />
-          {phase === "intro" && !needKg && !needLine && (
-            <div className="camhud"><span /><div className="cammsg">✋ Raise a hand above your head to start</div></div>
-          )}
           {phase !== "result" && phase !== "intro" && (
             <div className="camhud">
               {phase === "count" && <div className="cambig">{live.count}</div>}
