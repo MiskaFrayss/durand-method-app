@@ -5,7 +5,7 @@ import { usePlayer } from "@/components/playerContext";
 import { PoseCam, type PoseCamHandle } from "@/components/PoseCam";
 import { testById } from "@/lib/tests";
 import { GUIDED, SECS, type Engine, type GuidedTest } from "@/lib/camtests";
-import type { Ctx, Frame, Outcome, Pt, Side } from "@/lib/pose";
+import { J, type Ctx, type Frame, type Outcome, type Pt, type Side } from "@/lib/pose";
 
 /* Guided Baseline tests: the phone shows and says what to do, watches with the camera (or runs the
    clock for the treadmill), measures, writes the result, then moves on to the next test. */
@@ -19,9 +19,30 @@ const VIEW: Record<GuidedTest["view"], string> = { side: "side view", front: "fr
 
 function speak(text: string) {
   try {
-    const u = new SpeechSynthesisUtterance(text); u.lang = "en-US"; u.rate = 1.02;
+    const u = new SpeechSynthesisUtterance(text.replace(/–/g, " to ").replace(/(\d) m\b/g, "$1 meters")); u.lang = "en-US"; u.rate = 0.98;
     window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
   } catch { /* no voice on this device */ }
+}
+const talking = () => { try { return window.speechSynthesis.speaking; } catch { return false; } };
+/** Everything a player needs to hear to set up a test, read out so they don't have to read from 3 meters away. */
+const briefing = (s: Step, first = false) => [
+  `${first ? "Let's go. " : "Next: "}${stepName(s)}.`,
+  s.g.noCamera ? s.g.place : `Set up the phone: ${s.g.place}`,
+  s.g.input === "kg" ? "Type the weight on the screen first." : "",
+  s.g.tapLine ? "Then tap the finish line on the picture: one end, then the other." : "",
+  `Then: ${s.g.doIt}`,
+  s.g.noCamera ? "Tap Ready to start." : "When the phone is set and you're in place, raise one hand above your head to start, or tap Ready.",
+].filter(Boolean).join(" ");
+/** What's missing from the picture, in words. */
+function framingTip(f: Frame | null, need: number[], view: GuidedTest["view"]) {
+  if (!f) return "I can't see you yet. Step in front of the phone.";
+  const miss = (ids: number[]) => ids.some((k) => need.includes(k) && f.p[k].v <= 0.5);
+  if (miss([27, 28, 29, 30, 31, 32])) return "I can't see your feet. Step back, or tilt the phone down a little.";
+  if (miss([0, 7, 8])) return "I can't see your head. Step back, or tilt the phone up a little.";
+  if (miss([15, 16, 19, 20])) return "I can't see your hands. Keep them in the picture.";
+  if (miss([25, 26])) return "I can't see your knees. Step back a little.";
+  if (miss([23, 24, 11, 12])) return view === "side" ? "Turn so your side faces the phone, and step back a little." : "Face the phone and step back a little.";
+  return "Move back a little so I can see all of you.";
 }
 
 export default function GuidedTests() {
@@ -60,7 +81,7 @@ export default function GuidedTests() {
 
   const cam = useRef<PoseCamHandle>(null);
   const eng = useRef({ phase: "intro" as Phase, t0: 0, cal: [] as Frame[], calOut: {} as Record<string, number>, seen: 0, lastUi: 0, lastSay: 0,
-    engine: null as Engine | null, snap: null as string | null });
+    engine: null as Engine | null, snap: null as string | null, countFrom: -1, lastCount: -1, handSince: -1 });
   const step = steps[i];
 
   const go = useCallback((p: Phase) => { eng.current.phase = p; eng.current.t0 = performance.now() / 1000; setPhase(p); }, []);
@@ -80,8 +101,8 @@ export default function GuidedTests() {
     setOutcomes([]); setPhoto(null); setPaused(false); setNextIn(0); setAction(null);
     const s = steps[i]; if (!s) return;
     if (s.g.noCamera) { speak(`${stepName(s)}. ${s.g.doIt}`); startMeasure(s); return; }
-    go("count");
-    speak(`${stepName(s)}. ${auto && s.g.switchSides ? s.g.switchSides : ""} ${s.g.doIt} Get in position.`);
+    go("count"); e.countFrom = -1; e.lastCount = -1;
+    speak(auto && s.g.switchSides ? `${stepName(s)}. ${s.g.switchSides} ${s.g.doIt} Get in position.` : "Get in position.");
   }, [steps, i, go, startMeasure]);
 
   const finish = useCallback(() => {
@@ -102,15 +123,25 @@ export default function GuidedTests() {
     const ui = (x: typeof live) => { if (t - e.lastUi < 0.1) return; e.lastUi = t; setLive(x); };
     const say = (m: string) => { if (t - e.lastSay > 5) { e.lastSay = t; speak(m); } };
 
+    if (e.phase === "intro") {
+      // Hands-free start: a hand held above the head for a second.
+      const blocked = (s.g.input === "kg" && !(kgOf(s.g.id) > 0)) || (!!s.g.tapLine && line.length < 2);
+      const up = !!f && !blocked && [J.wrL, J.wrR].some((w) => f.p[w].v > 0.6 && f.p[J.nose].v > 0.6 && f.p[w].y < f.p[J.nose].y - 0.03 * f.height);
+      if (up) { if (e.handSince < 0) e.handSince = t; if (t - e.handSince > 1) { e.handSince = -1; startStep(false); } } else e.handSince = -1;
+      return;
+    }
     if (e.phase === "count") {
-      ui({ msg: "Get in position", count: Math.max(0, Math.ceil(8 - el)) });
-      if (el >= 8) go("find");
+      // Let the voice finish the instructions, give 2 seconds to settle, then count down out loud.
+      if (e.countFrom < 0) { if (el > 1 && !talking()) e.countFrom = t + 2; ui({ msg: "Get in position" }); return; }
+      const left = Math.ceil(e.countFrom + 3 - t);
+      if (t >= e.countFrom && left !== e.lastCount && left > 0) { e.lastCount = left; speak(String(left)); }
+      ui({ msg: "Get in position", count: t >= e.countFrom ? Math.max(0, left) : undefined });
+      if (t >= e.countFrom + 3) go("find");
     } else if (e.phase === "find") {
       if (visible && f) { e.seen += 1; if (e.seen > 8) {
         if (s.g.calib) { speak(s.g.calib.say); go("calib"); } else startMeasure(s);
       } }
-      else { e.seen = 0; ui({ msg: f ? "I can't see all of you. Move the phone back or turn it." : "I can't see you yet. Step into the frame." });
-        say(f ? "I can't see your whole body. Move back a little." : "Step into the frame."); }
+      else { e.seen = 0; const tip = framingTip(f, need, s.g.view); ui({ msg: tip }); say(tip); }
     } else if (e.phase === "calib" && s.g.calib) {
       if (f && visible) e.cal.push(f);
       ui({ msg: s.g.calib.say, left: Math.ceil(s.g.calib.sec - el) });
@@ -128,7 +159,7 @@ export default function GuidedTests() {
       ui({ msg: r.msg, big: r.big, unit: r.unit, prog: r.prog, left: r.left });
       if (r.done) finish();
     }
-  }, [steps, i, go, finish, startMeasure]);
+  }, [steps, i, go, finish, startMeasure, startStep, kgOf, line]);
 
   /* The treadmill has no camera: tick the clock instead. */
   const noCam = !!step?.g.noCamera;
@@ -145,7 +176,7 @@ export default function GuidedTests() {
     const cur = steps[i], nx = steps[i + 1];
     setI(i + 1); setLine([]);
     if (cur.g.id === nx.g.id) { eng.current.phase = "intro"; setPhase("intro"); setTimeout(() => setAuto(true), 50); }
-    else { go("intro"); if (nx.g.rear) setFacing("environment"); speak(`Next: ${stepName(nx)}. ${nx.g.place} Tap Ready when the phone is set.`); }
+    else { go("intro"); if (nx.g.rear) setFacing("environment"); speak(briefing(nx)); }
   }, [steps, i, go]);
   useEffect(() => { if (auto) { setAuto(false); startStep(true); } }, [auto, startStep]); // eslint-disable-line react-hooks/set-state-in-effect
 
@@ -261,7 +292,7 @@ export default function GuidedTests() {
             if (!readOnly && heightCm && !+d.profile?.heightCm) await save((x) => { x.profile = { ...(x.profile || {}), heightCm }; });
             setStarted(true); setI(0); go("intro");
             const s0 = steps[0]; if (s0.g.rear) setFacing("environment");
-            speak(`Let's go. ${stepName(s0)}. ${s0.g.place} Tap Ready when the phone is set.`);
+            speak(briefing(s0, true));
           }}>Start · {steps.length} step{steps.length === 1 ? "" : "s"}</button>
         {!hOk && <p className="phelp" style={{ marginTop: 6 }}>Enter your height to start.</p>}
       </>
@@ -288,7 +319,7 @@ export default function GuidedTests() {
   const g = s.g;
   const needKg = g.input === "kg" && !(+(kg[g.id] || 0) > 0);
   const needLine = !!g.tapLine && line.length < 2;
-  const showCam = !g.noCamera && (phase !== "intro" || !!g.tapLine);
+  const showCam = !g.noCamera;
   return (
     <>
       <div className="camtop">
@@ -316,9 +347,10 @@ export default function GuidedTests() {
           {g.tapLine && <p className="pwarn" style={{ marginTop: 12 }}>{line.length < 2 ? `Tap the finish line on the picture below: ${line.length ? "now the other end" : "one end, then the other"}. ` : "Finish line set. "}
             {line.length > 0 && <button type="button" className="plink" onClick={() => setLine([])}>Redo the line</button>}</p>}
           <button className="btn btn-ball" style={{ width: "100%", marginTop: 14 }} disabled={needKg || needLine} onClick={() => startStep(false)}>
-            {g.noCamera ? "Ready: start" : "Ready: start in 8 seconds"}</button>
+            {g.noCamera ? "Ready: start" : "Ready (or raise a hand above your head)"}</button>
           {needKg && <p className="phelp" style={{ marginTop: 6 }}>Enter the weight first.</p>}
-          <div className="pnav"><button className="plink" onClick={byHand}>I&apos;ll do this one by hand</button></div>
+          <div className="pnav"><button className="plink" onClick={() => speak(briefing(s))}>🔊 Hear it again</button>
+            <button className="plink" onClick={byHand}>I&apos;ll do this one by hand</button></div>
         </div>
       )}
 
@@ -327,6 +359,9 @@ export default function GuidedTests() {
           <PoseCam ref={cam} facing={facing} onFrame={onFrame} focus={g.need(s.side)} onStatus={(x) => setCamStatus(x)}
             lines={line.length === 2 ? [{ a: line[0], b: line[1] }] : line.length === 1 ? [{ a: line[0], b: line[0] }] : []}
             onTap={phase === "intro" && g.tapLine ? (x, y) => setLine((l) => (l.length >= 2 ? [{ x, y, v: 1 }] : [...l, { x, y, v: 1 }])) : undefined} />
+          {phase === "intro" && !needKg && !needLine && (
+            <div className="camhud"><span /><div className="cammsg">✋ Raise a hand above your head to start</div></div>
+          )}
           {phase !== "result" && phase !== "intro" && (
             <div className="camhud">
               {phase === "count" && <div className="cambig">{live.count}</div>}
