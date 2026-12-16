@@ -19,11 +19,14 @@ export async function GET(req: NextRequest) {
   let res: Response | null = null;
   try {
     if (eleven) {
-      const voice = process.env.ELEVENLABS_VOICE_ID || "pNInz6obpgDQGcFmaJgB";
-      res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_64`, {
+      // Cyril, a warm English voice with a light French accent (ElevenLabs voice library). If the plan doesn't allow
+      // library voices through the API, fall back to a built-in ElevenLabs voice so it still sounds human.
+      const call = (voice: string) => fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_64`, {
         method: "POST", headers: { "xi-api-key": eleven, "Content-Type": "application/json", Accept: "audio/mpeg" },
         body: JSON.stringify({ text, model_id: process.env.ELEVENLABS_MODEL || "eleven_flash_v2_5", voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.3 } }),
       });
+      res = await call(process.env.ELEVENLABS_VOICE_ID || "kiw9hkUW1gcPQwsQSs4e");
+      if (!res.ok && res.status !== 401 && res.status !== 429) res = await call("pNInz6obpgDQGcFmaJgB");
     } else if (openai) {
       res = await fetch("https://api.openai.com/v1/audio/speech", {
         method: "POST", headers: { Authorization: `Bearer ${openai}`, "Content-Type": "application/json" },
