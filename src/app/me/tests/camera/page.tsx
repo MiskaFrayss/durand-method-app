@@ -17,10 +17,17 @@ const sideTxt = (s: Step) => (s.side === "x" ? "" : s.g.sideLabel ? ` (${s.g.sid
 const stepName = (s: Step) => `${s.g.name}${sideTxt(s)}`;
 const VIEW: Record<GuidedTest["view"], string> = { side: "side view", front: "front view", back: "from behind", court: "on court", none: "no camera" };
 
+/* Spoken guidance. Phones only allow speech after a tap, so the first words are always said inside a tap
+   (Start, "Test the voice", "I'm ready"); after that the app can talk on its own. */
 function speak(text: string) {
   try {
-    const u = new SpeechSynthesisUtterance(text.replace(/–/g, " to ").replace(/(\d) m\b/g, "$1 meters")); u.lang = "en-US"; u.rate = 0.98;
-    window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
+    const ss = window.speechSynthesis;
+    const u = new SpeechSynthesisUtterance(text.replace(/–/g, " to ").replace(/(\d) m\b/g, "$1 meters"));
+    u.lang = "en-US"; u.rate = 0.98; u.volume = 1;
+    const v = ss.getVoices().find((x) => /^en(-|_)US/i.test(x.lang) && x.localService) || ss.getVoices().find((x) => /^en/i.test(x.lang));
+    if (v) u.voice = v;
+    if (ss.speaking || ss.pending) { ss.cancel(); setTimeout(() => { ss.resume(); ss.speak(u); }, 80); }
+    else { ss.resume(); ss.speak(u); }
   } catch { /* no voice on this device */ }
 }
 const talking = () => { try { return window.speechSynthesis.speaking; } catch { return false; } };
@@ -250,6 +257,12 @@ export default function GuidedTests() {
         <h1 className="phello">Guided tests</h1>
         <p className="pmuted">Prop your phone up and follow the voice. The camera measures each test for you: angles, times, distances and reps, and checks your form. The video stays on your phone: only the results and one photo per test are saved, so Sébastien can check them.</p>
         <div className="pcard">
+          <h3>Sound check</h3>
+          <p className="phelp">The phone talks you through every test. Tap to check you can hear it.</p>
+          <button type="button" className="btn btn-ghostd" style={{ marginTop: 8 }} onClick={() => speak("Hi! This is your coach voice. If you can hear me, you're all set.")}>🔊 Test the voice</button>
+          <p className="phelp" style={{ marginTop: 8 }}>Nothing? On iPhone, flip the silent switch off (no orange showing) and turn the volume up. It also stays quiet during a phone or voice call.</p>
+        </div>
+        <div className="pcard">
           <h3>Before you start</h3>
           <ul className="camlist">
             <li>Fitted clothes, good light, nobody else in the frame. Sound on: the phone talks you through it.</li>
@@ -293,10 +306,11 @@ export default function GuidedTests() {
         {readOnly && <p className="pwarn">Read-only: you&apos;re viewing a real player&apos;s app. Results won&apos;t be saved.</p>}
         <button className="btn btn-ball" style={{ width: "100%" }} disabled={!hOk || !steps.length}
           onClick={async () => {
-            if (!readOnly && heightCm && !+d.profile?.heightCm) await save((x) => { x.profile = { ...(x.profile || {}), heightCm }; });
-            setStarted(true); setI(0); go("intro");
-            const s0 = steps[0]; if (s0.g.rear) setFacing("environment");
+            const s0 = steps[0];
             speak(briefing(s0, true));
+            setStarted(true); setI(0); go("intro");
+            if (s0.g.rear) setFacing("environment");
+            if (!readOnly && heightCm && !+d.profile?.heightCm) await save((x) => { x.profile = { ...(x.profile || {}), heightCm }; });
           }}>Start · {steps.length} step{steps.length === 1 ? "" : "s"}</button>
         {!hOk && <p className="phelp" style={{ marginTop: 6 }}>Enter your height to start.</p>}
       </>
