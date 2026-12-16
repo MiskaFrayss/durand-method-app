@@ -17,6 +17,8 @@ const clean = (t: string) => t.replace(/–/g, " to ").replace(/(\d) m\b/g, "$1 
 
 /** Call inside a tap: lets the page play sound from then on. */
 export function unlock() {
+  // Safari 16.4+: ask for "playback" audio, which ignores the silent switch where the phone allows it.
+  try { const n = navigator as Navigator & { audioSession?: { type: string } }; if (n.audioSession) n.audioSession.type = "playback"; } catch { /* ignore */ }
   try { const a = audio(); a.onerror = null; a.src = SILENT; a.play().catch(() => {}); } catch { /* ignore */ }
   try { const ss = window.speechSynthesis; ss.resume(); const u = new SpeechSynthesisUtterance(" "); u.volume = 0; ss.speak(u); } catch { /* ignore */ }
 }
