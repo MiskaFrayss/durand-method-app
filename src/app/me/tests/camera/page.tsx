@@ -5,6 +5,7 @@ import { usePlayer } from "@/components/playerContext";
 import { PoseCam, type PoseCamHandle } from "@/components/PoseCam";
 import { testById } from "@/lib/tests";
 import { GUIDED, SECS, type Engine, type GuidedTest } from "@/lib/camtests";
+import { speak, talking, unlock } from "@/lib/voice";
 import { J, type Ctx, type Frame, type Outcome, type Pt, type Side } from "@/lib/pose";
 
 /* Guided Baseline tests: the phone shows and says what to do, watches with the camera (or runs the
@@ -17,20 +18,6 @@ const sideTxt = (s: Step) => (s.side === "x" ? "" : s.g.sideLabel ? ` (${s.g.sid
 const stepName = (s: Step) => `${s.g.name}${sideTxt(s)}`;
 const VIEW: Record<GuidedTest["view"], string> = { side: "side view", front: "front view", back: "from behind", court: "on court", none: "no camera" };
 
-/* Spoken guidance. Phones only allow speech after a tap, so the first words are always said inside a tap
-   (Start, "Test the voice", "I'm ready"); after that the app can talk on its own. */
-function speak(text: string) {
-  try {
-    const ss = window.speechSynthesis;
-    const u = new SpeechSynthesisUtterance(text.replace(/–/g, " to ").replace(/(\d) m\b/g, "$1 meters"));
-    u.lang = "en-US"; u.rate = 0.98; u.volume = 1;
-    const v = ss.getVoices().find((x) => /^en(-|_)US/i.test(x.lang) && x.localService) || ss.getVoices().find((x) => /^en/i.test(x.lang));
-    if (v) u.voice = v;
-    if (ss.speaking || ss.pending) { ss.cancel(); setTimeout(() => { ss.resume(); ss.speak(u); }, 80); }
-    else { ss.resume(); ss.speak(u); }
-  } catch { /* no voice on this device */ }
-}
-const talking = () => { try { return window.speechSynthesis.speaking; } catch { return false; } };
 /** Everything a player needs to hear to set up a test, read out so they don't have to read from 3 meters away. */
 const briefing = (s: Step, first = false) => [
   `${first ? "Let's go. " : "Next test: "}${stepName(s)}.`,
@@ -259,8 +246,8 @@ export default function GuidedTests() {
         <div className="pcard">
           <h3>Sound check</h3>
           <p className="phelp">The phone talks you through every test. Tap to check you can hear it.</p>
-          <button type="button" className="btn btn-ghostd" style={{ marginTop: 8 }} onClick={() => speak("Hi! This is your coach voice. If you can hear me, you're all set.")}>🔊 Test the voice</button>
-          <p className="phelp" style={{ marginTop: 8 }}>Nothing? On iPhone, flip the silent switch off (no orange showing) and turn the volume up. It also stays quiet during a phone or voice call.</p>
+          <button type="button" className="btn btn-ghostd" style={{ marginTop: 8 }} onClick={() => { unlock(); speak("Hi! I'm your coach for the tests today. If you can hear me, you're all set."); }}>🔊 Test the voice</button>
+          <p className="phelp" style={{ marginTop: 8 }}>Nothing? Turn the volume up. It stays quiet during a phone or voice call.</p>
         </div>
         <div className="pcard">
           <h3>Before you start</h3>
@@ -307,7 +294,7 @@ export default function GuidedTests() {
         <button className="btn btn-ball" style={{ width: "100%" }} disabled={!hOk || !steps.length}
           onClick={async () => {
             const s0 = steps[0];
-            speak(briefing(s0, true));
+            unlock(); speak(briefing(s0, true));
             setStarted(true); setI(0); go("intro");
             if (s0.g.rear) setFacing("environment");
             if (!readOnly && heightCm && !+d.profile?.heightCm) await save((x) => { x.profile = { ...(x.profile || {}), heightCm }; });
@@ -368,7 +355,7 @@ export default function GuidedTests() {
           )}
           {g.tapLine && <p className="pwarn" style={{ marginTop: 12 }}>{line.length < 2 ? `Tap the finish line on the picture below: ${line.length ? "now the other end" : "one end, then the other"}. ` : "Finish line set. "}
             {line.length > 0 && <button type="button" className="plink" onClick={() => setLine([])}>Redo the line</button>}</p>}
-          <button className="btn btn-ball camstart" disabled={needKg || needLine} onClick={() => startStep(false)}>
+          <button className="btn btn-ball camstart" disabled={needKg || needLine} onClick={() => { unlock(); startStep(false); }}>
             I&apos;m ready: start the test</button>
           {needKg && <p className="phelp" style={{ marginTop: 6 }}>Enter the weight first.</p>}
           <div className="pnav"><button className="plink" onClick={() => speak(briefing(s))}>🔊 Hear it again</button>
