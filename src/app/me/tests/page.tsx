@@ -23,10 +23,11 @@ export default function Tests() {
   /* Simple flow: home (5 sections + Start a test) → pick a section → guided page. "hand" = the full list to type results. */
   const [mode, setMode] = useState<"home" | "pick" | "hand">("home");
   const [handSec, setHandSec] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    if (q.get("pick")) setMode("pick"); // eslint-disable-line react-hooks/set-state-in-effect
-    else if (q.get("hand")) { setMode("hand"); setHandSec(q.get("hand")); setOpen(null); }
+    // ?pick=1 (from "Next test" / "Back") lands on the same home screen with the tappable tests.
+    if (q.get("hand")) { setMode("hand"); setHandSec(q.get("hand")); setOpen(null); }
   }, []);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -139,13 +140,25 @@ export default function Tests() {
     return (
       <>
         <h1 className="phello">{left.length === TESTS.length ? "Let's test you" : left.length ? "Keep going" : "All done"}</h1>
-        <p className="pmuted" style={{ marginBottom: 14 }}>{left.length ? "5 short tests. Do them one at a time, over a few days. Keep the two cardio tests for different days: they're hard." : "Send them to Sébastien and he builds your program."}</p>
+        <p className="pmuted" style={{ marginBottom: 14 }}>{left.length ? "Do 5 tests, over a couple of days (or more if needed). Keep the two cardio tests for different days so you can give 100%." : "Send them to Sébastien and he builds your program."}</p>
         <div className="pcard secstat">
-          {TESTS.map((g) => <div key={g.sec} className={secDone(g.sec) ? "done" : ""}><span>{g.sec}</span><small>{secDone(g.sec) ? "✓ Done" : "To do"}</small></div>)}
+          {TESTS.map((g) => {
+            const dn = secDone(g.sec), today = new Date().toLocaleDateString("en-CA");
+            const cardioToday = g.sec === "Cardio" && !dn && g.tests.some((t0) => b.doneOn?.[t0.id] === today);
+            const can = !dn && !cardioToday && !readOnly;
+            return (
+              <button key={g.sec} type="button" className={`secrow ${dn ? "done" : ""}`} aria-pressed={chosen === g.sec} disabled={!can}
+                onClick={() => setChosen(chosen === g.sec ? null : g.sec)}>
+                <span>{g.sec}</span><small>{dn ? "✓ Done" : cardioToday ? "Next one tomorrow" : chosen === g.sec ? "Selected" : `About ${MIN[g.sec]} min`}</small>
+              </button>
+            );
+          })}
         </div>
         {readOnly && <p className="pwarn">Read-only: you&apos;re viewing a real player&apos;s app.</p>}
         {left.length > 0
-          ? <button className="btn btn-ball bigbtn" onClick={() => { setMode("pick"); window.scrollTo(0, 0); }}>Start a test</button>
+          ? chosen
+            ? <Link className="btn btn-ball bigbtn" href={withQ("/me/tests/camera", `sec=${encodeURIComponent(chosen)}`)}>Start the test</Link>
+            : <button className="btn btn-ball bigbtn" disabled>Tap a test above</button>
           : confirm
             ? <div className="pcard"><p><b>Send your results to Sébastien?</b> You can&apos;t change them after sending (you can re-test later).</p>
                 <div className="pnav" style={{ marginTop: 10 }}><button className="btn btn-ghostd" onClick={() => setConfirm(false)}>Not yet</button>
