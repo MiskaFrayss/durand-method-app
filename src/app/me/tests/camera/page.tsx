@@ -6,7 +6,7 @@ import { PoseCam, type PoseCamHandle } from "@/components/PoseCam";
 import { testById, TESTS } from "@/lib/tests";
 import { GUIDED, SECS, type Engine, type GuidedTest } from "@/lib/camtests";
 import { speak as rawSpeak, talking, unlock } from "@/lib/voice";
-import { unitsOf, unitText, unitLabel, toShown, fromShown, type Units } from "@/lib/units";
+import { unitsOf, unitText, unitLabel, toShown, fromShown, resultShown, type Units } from "@/lib/units";
 import { J, type Ctx, type Frame, type Outcome, type Pt, type Side } from "@/lib/pose";
 
 /* Guided Baseline tests: the phone shows and says what to do, watches with the camera (or runs the
@@ -97,6 +97,7 @@ export default function GuidedTests() {
   const [paused, setPaused] = useState(false);
   const [log, setLog] = useState<{ k: number; name: string; text: string; img?: string | null }[]>([]);
   const [manual, setManual] = useState(false);
+  const [showList, setShowList] = useState(false);
   const [redoOnly, setRedoOnly] = useState(false);
   const addLog = (e: { k: number; name: string; text: string; img?: string | null }) => setLog((l) => [...l.filter((x) => x.k !== e.k), e].sort((p, q) => p.k - q.k));
   const [handLater, setHandLater] = useState<string[]>([]);
@@ -136,10 +137,11 @@ export default function GuidedTests() {
     const e = eng.current;
     const o = e.engine ? e.engine.finish() : [];
     e.engine = null; setAction(null);
-    setOutcomes(o); setPhoto(e.snap ?? (steps[i]?.g.noCamera ? null : cam.current?.snapshot() ?? null)); setNextIn(o.length ? 7 : 0);
+    setOutcomes(o); setPhoto(e.snap ?? (steps[i]?.g.noCamera ? null : cam.current?.snapshot() ?? null)); setNextIn(0);
     const nx = steps[i + 1];
     const label = (x: Outcome) => { const td = testById(x.id); return x.score != null && td?.scale ? `: ${td.scale[x.score]}` : ""; };
-    speak(o.length ? `Well done! Your result: ${o.map((x) => x.summary + label(x)).join(". ")}. ${nx ? `Next: ${stepName(nx)}.` : "That was the last one."}`
+    void nx;
+    speak(o.length ? `Your result: ${o.map((x) => x.summary + label(x)).join(". ")}. Keep it, or redo the test.`
       : "I couldn't get a clean result. Tap Redo to try again, or enter it by hand.");
     go("result");
   }, [steps, i, go]);
@@ -304,17 +306,7 @@ export default function GuidedTests() {
     next();
   };
 
-  /* Auto-advance after a good result, unless paused. */
-  const keepRef = useRef(keep);
-  useEffect(() => { keepRef.current = keep; }, [keep]);
-  useEffect(() => {
-    if (phase !== "result" || paused || !outcomes.length) return;
-    const h = setInterval(() => setNextIn((n) => {
-      if (n <= 1) { clearInterval(h); setTimeout(() => keepRef.current(false), 0); return 0; }
-      return n - 1;
-    }), 1000);
-    return () => clearInterval(h);
-  }, [phase, paused, outcomes.length]);
+  /* No auto-advance: the player decides to keep the result or redo the test. */
 
   /* ---------- start screen ---------- */
   const anyCamera = steps.some((s) => !s.g.noCamera);
@@ -368,9 +360,30 @@ export default function GuidedTests() {
             <button type="button" className="pchip" aria-pressed={units === "metric"} onClick={() => setUnits("metric")}>Meters</button>
           </div>
         </div>
+        {(() => {
+          const gs = GUIDED.filter((g) => g.sec === secMode);
+          if (gs.length < 2) return null;
+          const anyDone = gs.some(done), cardio = secMode === "Cardio";
+          const res = (g: GuidedTest) => g.fills.map((id) => { const t = testById(id); const r = d.baseline?.results?.[id];
+            return t && r ? resultShown(t, r, units) : d.baseline?.skipped?.[id] ? "skipped" : ""; }).filter(Boolean).join(" · ");
+          return (
+            <div className="pcard">
+              <h3>{anyDone ? "Which tests? Tick the ones to do or redo" : "Tests in this section"}</h3>
+              {cardio && <p className="phelp">Pick one: one cardio test a day.</p>}
+              {gs.map((g) => (
+                <label className="camtick" key={g.id}>
+                  <input type={cardio ? "radio" : "checkbox"} name="pk" checked={!!pick[g.id]}
+                    onChange={(e) => setPick(cardio ? { [g.id]: true } : { ...pick, [g.id]: e.target.checked })} />
+                  <span>{g.name}{done(g) && <small className="phelp"> · ✓ {res(g) || "done"}</small>}</span>
+                </label>
+              ))}
+            </div>
+          );
+        })()}
         {heightCard}
         {readOnly && <p className="pwarn">Read-only: you&apos;re viewing a real player&apos;s app. Results won&apos;t be saved.</p>}
-        <button className="btn btn-ball bigbtn" disabled={!hOk || !steps.length} onClick={startNow}>I&apos;m ready</button>
+        <button className="btn btn-ball bigbtn" disabled={!hOk || !steps.length} onClick={startNow}>I&apos;m ready{steps.length ? ` · ${new Set(steps.map((x) => x.g.id)).size} test${new Set(steps.map((x) => x.g.id)).size > 1 ? "s" : ""}` : ""}</button>
+        {!steps.length && <p className="phelp" style={{ marginTop: 6, textAlign: "center" }}>Tick at least one test.</p>}
         {!hOk && <p className="phelp" style={{ marginTop: 6 }}>Enter your height to start.</p>}
         <p style={{ textAlign: "center", marginTop: 14 }}><Link className="plink" href={`${href("/me/tests")}${href("/me/tests").includes("?") ? "&" : "?"}hand=${encodeURIComponent(secMode)}`}>No camera? Enter all {secMode} results by hand</Link></p>
       </>
@@ -486,7 +499,7 @@ export default function GuidedTests() {
   const g = s.g;
   const needKg = g.input === "kg" && !(+(kg[g.id] || 0) > 0);
   const needLine = !!g.tapLine && line.length < 2;
-  const showCam = !g.noCamera && !manual; // camera stays on during the instructions too
+  const showCam = !g.noCamera && !manual && phase !== "result"; // on during the instructions and the test; the result shows the photo
   const bigShown = live.unit === "cm" && units === "imperial" && live.big != null && !isNaN(+live.big) ? String(Math.round(+live.big / 2.54)) : live.big;
   const unitShown = live.unit === "cm" && units === "imperial" ? "in" : live.unit;
   return (
@@ -497,9 +510,25 @@ export default function GuidedTests() {
             : <button type="button" className="plink" onClick={() => { stopAll(); setStarted(false); }}>← Back</button>
           : redoOnly && phase === "intro" && !manual ? <button type="button" className="plink" onClick={() => { setRedoOnly(false); go("done"); }}>← Back</button>
           : <span className="phelp">{i + 1} / {steps.length}</span>}
-        <b>{stepName(s)}</b>
+        <button type="button" className="steppick" onClick={() => setShowList(!showList)} aria-expanded={showList}>{stepName(s)} <span aria-hidden="true">▾</span></button>
         {!g.noCamera ? <button type="button" className="plink" onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}>Flip camera</button> : <span />}
       </div>
+
+      {showList && (
+        <div className="pcard steplist">
+          <p className="eyebrow">Go to any test</p>
+          {steps.map((st, k) => {
+            const saved = st.g.fills.map((id) => d.baseline?.results?.[id]?.[st.side]).filter((v) => v != null);
+            const lg = log.find((l) => l.k === k);
+            return (
+              <button key={k} type="button" className={k === i ? "on" : ""} onClick={() => { setShowList(false); goTo(k); }}>
+                <span>{stepName(st)}</span>
+                <small>{k === i ? "Now" : lg ? (lg.text.startsWith("Skipped") ? "Skipped" : "✓ Done · redo") : saved.length ? "✓ Done · redo" : "To do"}</small>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {manual && (
         <div className="pcard">
@@ -606,15 +635,17 @@ export default function GuidedTests() {
               </div>
             );
           }) : <p className="pwarn">I couldn&apos;t get a clean result. Check the phone sees all of you, then redo it, or enter it by hand.</p>}
-          <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
-            {outcomes.length > 0 && <button className="btn btn-ball" onClick={() => keep(false)}>{nextIn > 0 && !paused ? `Keep it · next in ${nextIn}` : "Keep it and go on"}</button>}
-            <div className="pnav" style={{ marginTop: 0 }}>
-              <button className="btn btn-ghostd" onClick={() => startStep(false)}>Redo</button>
-              <button className="btn btn-ghostd" onClick={() => keep(true)}>It hurts</button>
-              <button className="btn btn-ghostd" onClick={() => { setPaused(true); setNextIn(0); setManual(true); }}>By hand</button>
-            </div>
-            {nextIn > 0 && !paused && <button className="plink" onClick={() => { setPaused(true); setNextIn(0); }}>Pause</button>}
+          {outcomes.length > 0 && <p className="phelp" style={{ marginTop: 12 }}>Does that look right? If you slipped or the camera missed you, redo it.</p>}
+          <div className="resbtns">
+            {outcomes.length > 0 && <button className="btn btn-ball" onClick={() => keep(false)}>✓ Keep this result</button>}
+            <button className={`btn ${outcomes.length ? "btn-ghostd" : "btn-ball"}`} onClick={() => startStep(false)}>↺ Redo the test</button>
           </div>
+          <div className="pnav">
+            <button className="plink" onClick={() => setManual(true)}>Enter it by hand</button>
+            <button className="plink" onClick={() => keep(true)}>It hurts</button>
+            <button className="plink" onClick={() => setSkipAsk(true)}>Skip</button>
+          </div>
+          {skipBox}
         </div>
       )}
       {(phase === "count" || phase === "find" || phase === "calib" || phase === "measure") && !manual && (

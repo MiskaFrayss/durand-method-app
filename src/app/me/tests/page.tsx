@@ -145,20 +145,20 @@ export default function Tests() {
           {TESTS.map((g) => {
             const dn = secDone(g.sec), today = new Date().toLocaleDateString("en-CA");
             const cardioToday = g.sec === "Cardio" && !dn && g.tests.some((t0) => b.doneOn?.[t0.id] === today);
-            const can = !dn && !cardioToday && !readOnly;
+            const can = !cardioToday && !readOnly; // done ones can be picked too, to redo
             return (
               <button key={g.sec} type="button" className={`secrow ${dn ? "done" : ""}`} aria-pressed={chosen === g.sec} disabled={!can}
                 onClick={() => setChosen(chosen === g.sec ? null : g.sec)}>
-                <span>{g.sec}</span><small>{dn ? "✓ Done" : cardioToday ? "Next one tomorrow" : chosen === g.sec ? "Selected" : `About ${MIN[g.sec]} min`}</small>
+                <span>{g.sec}</span><small>{chosen === g.sec ? (dn ? "Selected · redo" : "Selected") : dn ? "✓ Done" : cardioToday ? "Next one tomorrow" : `About ${MIN[g.sec]} min`}</small>
               </button>
             );
           })}
         </div>
         {readOnly && <p className="pwarn">Read-only: you&apos;re viewing a real player&apos;s app.</p>}
-        {left.length > 0
-          ? chosen
-            ? <Link className="btn btn-ball bigbtn" href={withQ("/me/tests/camera", `sec=${encodeURIComponent(chosen)}`)}>Start the test</Link>
-            : <button className="btn btn-ball bigbtn" disabled>Tap a test above</button>
+        {chosen
+          ? <Link className="btn btn-ball bigbtn" href={withQ("/me/tests/camera", `sec=${encodeURIComponent(chosen)}`)}>{secDone(chosen) ? "Redo this test" : "Start the test"}</Link>
+          : left.length > 0
+            ? <button className="btn btn-ball bigbtn" disabled>Tap a test above</button>
           : confirm
             ? <div className="pcard"><p><b>Send your results to Sébastien?</b> You can&apos;t change them after sending (you can re-test later).</p>
                 <div className="pnav" style={{ marginTop: 10 }}><button className="btn btn-ghostd" onClick={() => setConfirm(false)}>Not yet</button>
