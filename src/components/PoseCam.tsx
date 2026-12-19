@@ -99,7 +99,7 @@ export const PoseCam = forwardRef<PoseCamHandle, Props>(function PoseCam({ facin
           lastT = v.currentTime; lastFrameAt = performance.now();
           if (stalled) { stalled = false; st.current?.("ready"); }
           const now = performance.now();
-          const W = v.videoWidth, H = v.videoHeight, c = canvas.current!;
+          const W = v.videoWidth, H = v.videoHeight, c = canvas.current; if (!c) return;
           if (c.width !== W) { c.width = W; c.height = H; }
           const ctx = c.getContext("2d")!;
           ctx.save();

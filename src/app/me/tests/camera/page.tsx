@@ -22,6 +22,31 @@ let UNITS: Units = "imperial";
 const setSpeechUnits = (u: Units) => { UNITS = u; };
 const speak = (t: string) => rawSpeak(unitText(t, UNITS));
 
+/* Tests a phone camera can't measure precisely (a few cm, feet and fingertips are hard to see).
+   The camera still coaches and checks form; it says roughly what it sees; the player measures and types the number. */
+const GUIDE: Record<string, { lo: (v: number) => number; hi: (v: number) => number; why: string; how: string; say: string }> = {
+  dorsi: {
+    // the camera measures from the middle of the knee (≈5 cm behind the kneecap) and toe points are rough → reads low
+    lo: (v) => Math.max(0, v - 3), hi: (v) => v + 10,
+    why: "I measure from the middle of your knee, not the front, and feet on the floor are hard to see, so I can't be exact.",
+    how: "Keep your foot exactly where it is. Measure along the floor from the wall to the tip of your big toe.",
+    say: "Measure along the floor, from the wall to the tip of your big toe, and type it in.",
+  },
+  shoulders: {
+    lo: (v) => Math.max(0, v - 8), hi: (v) => v + 8,
+    why: "Fingertips behind your back are hard to see on camera, so I can't be exact.",
+    how: "Hold the position (or ask someone to help): measure the gap between your middle fingertips. Touching or overlapping = 0.",
+    say: "Measure the gap between your middle fingertips. If they touch or overlap, type zero.",
+  },
+  post: {
+    lo: (v) => Math.max(0, v - 8), hi: (v) => v + 8,
+    why: "Fingertips near the floor are hard to see on camera, so I can't be exact.",
+    how: "Stay bent over (or ask someone to help): measure from your middle fingertip straight down to the floor. Touching the floor = 0.",
+    say: "Measure from your middle fingertip straight down to the floor. If you touch it, type zero.",
+  },
+};
+const guideOf = (g: GuidedTest) => g.fills.map((id) => GUIDE[id]).find(Boolean) || GUIDE[g.id];
+
 /* One-screen rules per section for the simple flow (Tests → Start a test → section). */
 const SEC_RULES: Record<string, string[]> = {
   Mobility: ["Move slowly. Stop if it hurts.", "You need a wall, a stick or broom, and a tape measure."],
@@ -141,7 +166,13 @@ export default function GuidedTests() {
     const nx = steps[i + 1];
     const label = (x: Outcome) => { const td = testById(x.id); return x.score != null && td?.scale ? `: ${td.scale[x.score]}` : ""; };
     void nx;
-    speak(o.length ? `Your result: ${o.map((x) => x.summary + label(x)).join(". ")}. Keep it, or redo the test.`
+    const gd = steps[i] ? guideOf(steps[i].g) : undefined;
+    if (gd) {
+      const v = o[0]?.value, form = o[0]?.issues?.length ? `Watch out: ${o[0].issues.join(". ")}. ` : "Good form. ";
+      speak(v != null
+        ? `${form}I see somewhere between ${UNITS === "imperial" ? `${Math.round(gd.lo(v) / 2.54)} and ${Math.round(gd.hi(v) / 2.54)} inches` : `${Math.round(gd.lo(v))} and ${Math.round(gd.hi(v))} centimeters`}, but I can't measure this one exactly. ${gd.say}`
+        : `I can't measure this one exactly. ${gd.say}`);
+    } else speak(o.length ? `Your result: ${o.map((x) => x.summary + label(x)).join(". ")}. Keep it, or redo the test.`
       : "I couldn't get a clean result. Tap Redo to try again, or enter it by hand.");
     go("result");
   }, [steps, i, go]);
@@ -267,7 +298,12 @@ export default function GuidedTests() {
       x.baseline.results = x.baseline.results || {};
       for (const [id, v] of Object.entries(vals)) {
         x.baseline.results[id] = { ...(x.baseline.results[id] || {}), [s.side]: v };
-        if (x.baseline.camera?.[id]?.[s.side]) delete x.baseline.camera[id][s.side];
+        if (guideOf(s.g) && photo && phase === "result") {
+          // measured by the player; keep the camera's photo and form check for Sébastien
+          x.baseline.camera = { ...(x.baseline.camera || {}) };
+          x.baseline.camera[id] = { ...(x.baseline.camera[id] || {}), [s.side]: { value: v, unit: "cm", summary: "Measured by the player (camera checked the form)",
+            faults: outcomes[0]?.issues || [], photo, at } };
+        } else if (x.baseline.camera?.[id]?.[s.side]) delete x.baseline.camera[id][s.side];
         if (x.baseline.skipped?.[id]) delete x.baseline.skipped[id];
       }
       x.baseline.byHandAt = at;
@@ -560,6 +596,7 @@ export default function GuidedTests() {
           {g.measures && !secMode && <p className="pmuted">{g.measures}</p>}
           <p className="eyebrow" style={{ marginTop: 14 }}>How to do it</p>
           <p style={{ fontSize: 17 }}>{ut(g.doIt)}</p>
+          {guideOf(g) && <p className="pwarn" style={{ marginTop: 8 }}>Have a tape measure ready. I&apos;ll coach you and check your form, then you measure the distance: it&apos;s too small for a phone camera to measure exactly.</p>}
           <p className="eyebrow" style={{ marginTop: 14 }}>Phone · {VIEW[g.view]}</p>
           <p>{ut(g.place)}</p>
           {g.note && !secMode && <p className="phelp" style={{ marginTop: 8 }}>{g.note}</p>}
@@ -621,7 +658,36 @@ export default function GuidedTests() {
         </div>
       )}
 
-      {phase === "result" && !manual && (
+      {phase === "result" && !manual && guideOf(g) && (() => {
+        const gd = guideOf(g)!, o0 = outcomes[0], v = o0?.value, t = testById(g.fills[0])!;
+        const fmt = (cm: number) => units === "imperial" ? `${Math.round(cm / 2.54)} in` : `${Math.round(cm)} cm`;
+        const id = g.fills[0];
+        return (
+          <div className="pcard">
+            {photo && <img src={photo} alt="" className="camphoto" />}
+            <h2>{stepName(s)}: now measure it</h2>
+            {o0 && (o0.issues.length ? <p className="pwarn">{o0.issues.join(". ")}</p> : <p className="pok">Good form: that position counts.</p>)}
+            {v != null && <p style={{ marginTop: 8 }}>I see somewhere between <b>{fmt(gd.lo(v))}</b> and <b>{fmt(gd.hi(v))}</b>.</p>}
+            <p className="phelp">{gd.why}</p>
+            <p className="eyebrow" style={{ marginTop: 12 }}>How to measure</p>
+            <p style={{ fontSize: 17 }}>{gd.how}</p>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10 }}>
+              <input className="pin" type="number" inputMode="decimal" min={0} style={{ maxWidth: 160 }} autoFocus
+                value={hand[id] ?? ""} onChange={(e) => setHand({ ...hand, [id]: e.target.value })} aria-label={`${t.name} measurement`} />
+              <span className="phelp">{unitLabel(t, units)}</span>
+            </div>
+            <button className="btn btn-ball bigbtn" disabled={readOnly || hand[id] == null || hand[id] === ""} onClick={saveHand}>Save my measurement</button>
+            <div className="pnav">
+              <button className="plink" onClick={() => startStep(false)}>↺ Redo the test</button>
+              <button className="plink" onClick={() => keep(true)}>It hurts</button>
+              <button className="plink" onClick={() => setSkipAsk(true)}>Skip</button>
+            </div>
+            {skipBox}
+          </div>
+        );
+      })()}
+
+      {phase === "result" && !manual && !guideOf(g) && (
         <div className="pcard">
           {photo && <img className="camphoto" src={photo} alt="Your best position" />}
           {outcomes.length ? outcomes.map((o, k) => {
