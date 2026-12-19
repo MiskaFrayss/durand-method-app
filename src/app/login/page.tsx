@@ -26,7 +26,9 @@ export default function Login() {
     const origin = window.location.origin;
     try {
       if (mode === "signin") {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        // A login without "@" (test players, e.g. "sofia52") signs in as <login>@durand.test.
+        const id = email.trim().toLowerCase();
+        const { error } = await supabase.auth.signInWithPassword({ email: id.includes("@") ? id : `${id}@durand.test`, password });
         if (error) throw error;
         router.replace("/");
       } else if (mode === "signup") {
@@ -70,13 +72,14 @@ export default function Login() {
                 <input id="n" className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required /></div>
             )}
             {!demo && (
-              <div className="field"><label className="label" htmlFor="e">Email</label>
-                <input id="e" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></div>
+              <div className="field"><label className="label" htmlFor="e">{mode === "signin" ? "Email or login" : "Email"}</label>
+                <input id="e" className="input" type={mode === "signin" ? "text" : "email"} inputMode="email" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+                  value={email} onChange={(e) => setEmail(e.target.value)} autoComplete={mode === "signin" ? "username" : "email"} required /></div>
             )}
             {!demo && (mode === "signin" || mode === "signup") && (
               <div className="field"><label className="label" htmlFor="p">Password</label>
                 <input id="p" className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-                  autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={8} required /></div>
+                  autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={mode === "signup" ? 8 : undefined} required /></div>
             )}
             <div className="field" style={{ marginTop: 18 }}>
               <button className="btn btn-ball" disabled={busy}>{demo ? "Open the demo" : busy ? "One moment…" : cta}</button>
@@ -89,6 +92,7 @@ export default function Login() {
                 <>
                   <button type="button" onClick={() => setMode("link")}>Email me a link</button>
                   <button type="button" onClick={() => setMode("forgot")}>Forgot password?</button>
+                  <button type="button" onClick={() => setMsg({ ok: true, text: "Your login is the email you used when you created your account. Can't remember which one? Email us and we'll find it for you." })}>Forgot login?</button>
                 </>
               ) : (
                 <button type="button" onClick={() => setMode("signin")}>Back to sign in</button>
@@ -107,7 +111,7 @@ export default function Login() {
 }
 
 function friendly(m: string) {
-  if (/invalid login/i.test(m)) return "That email and password don't match. Try again or reset your password.";
+  if (/invalid login/i.test(m)) return "That login and password don't match. Try again or reset your password.";
   if (/not confirmed/i.test(m)) return "Please confirm your email first: check your inbox for our link.";
   if (/already registered/i.test(m)) return "That email already has an account. Sign in instead.";
   if (/rate limit/i.test(m)) return "Too many emails sent in a short time. Wait a few minutes and try again.";

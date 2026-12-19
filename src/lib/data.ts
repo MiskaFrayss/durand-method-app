@@ -88,6 +88,22 @@ export async function updateAthlete(id: string, patch: Partial<Athlete>): Promis
   need(await supabase.from("athletes").update(patch).eq("id", id).select("id"));
 }
 
+/* ---------- test logins (admin only, TEST players only; see supabase/test_logins.sql) ---------- */
+export interface TestLogin { login: string; password: string }
+export async function testLogin(athleteId: string, newPassword = false): Promise<TestLogin> {
+  if (!supabase) return { login: "demo12", password: "ace123" };
+  return need(await supabase.rpc("admin_test_login", { p_athlete: athleteId, p_new_password: newPassword })) as TestLogin;
+}
+export async function listTestLogins(): Promise<Record<string, TestLogin>> {
+  if (!supabase) return {};
+  const rows = need(await supabase.from("test_logins").select("athlete_id, login, password")) as { athlete_id: string; login: string; password: string }[];
+  return Object.fromEntries(rows.map((r) => [r.athlete_id, { login: r.login, password: r.password }]));
+}
+export async function newTestPlayer(first: string, last: string, plan: string): Promise<TestLogin & { id: string }> {
+  if (!supabase) throw new Error("Not available in demo mode");
+  return need(await supabase.rpc("admin_new_test_player", { p_first: first, p_last: last, p_plan: plan })) as TestLogin & { id: string };
+}
+
 /* ---------- notes ---------- */
 export async function listNotes(athleteId: string): Promise<Note[]> {
   if (!supabase) return clone(demoNotes.filter((n) => n.athlete_id === athleteId));

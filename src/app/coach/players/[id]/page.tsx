@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { useCoach } from "@/components/coachContext";
-import { getAthlete, updateAthlete, listNotes, addNote } from "@/lib/data";
+import { getAthlete, updateAthlete, listNotes, addNote, testLogin, type TestLogin } from "@/lib/data";
 import {
   PLANS, planLabel, fullName, initials, athleteAlerts, lastActivity, ago, daysBetween, today,
   type Athlete, type Note, type Plan,
@@ -81,6 +81,8 @@ export default function PlayerPage() {
           {a.email && <a className="btn btn-ghost btn-sm" href={`mailto:${a.email}`}>Email</a>}
         </div>
       </div>
+
+      {isAdmin && <LoginCard a={a} />}
 
       {alerts.length > 0 && (
         <div className="card" style={{ marginBottom: 18, borderColor: alerts.some((x) => x.urgency === "red") ? "#f0c9c5" : undefined }}>
@@ -362,6 +364,36 @@ function NotesTab({ notes, onAdd }: { notes: Note[]; onAdd: (b: string) => Promi
         {notes.length ? notes.map((n) => <div className="note" key={n.id}><small>{n.author_name} · {new Date(n.created_at).toLocaleString()}</small>{n.body}</div>)
           : <p className="muted">No notes yet.</p>}
       </div>
+    </div>
+  );
+}
+
+/* Sign-in details. Test players: login + password (admin only). Real players: their email; passwords stay private. */
+function LoginCard({ a }: { a: Athlete }) {
+  const [l, setL] = useState<TestLogin | null>(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!a.is_test) return;
+    testLogin(a.id).then(setL).catch((e) => setErr((e as Error).message));
+  }, [a.id, a.is_test]);
+  const fresh = async () => { setBusy(true); try { setL(await testLogin(a.id, true)); } catch (e) { setErr((e as Error).message); } setBusy(false); };
+  return (
+    <div className="card logincard" style={{ marginBottom: 18 }}>
+      {a.is_test ? (
+        <>
+          <div><span className="muted">Login</span><b>{l ? l.login : err ? "–" : "…"}</b></div>
+          <div><span className="muted">Password</span><b>{l ? l.password : err ? "–" : "…"}</b></div>
+          <button className="btn btn-ghost btn-sm" onClick={fresh} disabled={busy || !l}>{busy ? "…" : "New password"}</button>
+          {err && <p className="muted" style={{ fontSize: 13, gridColumn: "1 / -1" }}>Couldn&apos;t load the login: {err}</p>}
+        </>
+      ) : (
+        <>
+          <div><span className="muted">Login</span><b>{a.email || "No login yet"}</b></div>
+          <div><span className="muted">Password</span><b>Private</b></div>
+          <p className="muted" style={{ fontSize: 13, gridColumn: "1 / -1" }}>Real players choose their own password. They reset it with &quot;Forgot password?&quot; on the sign-in page.</p>
+        </>
+      )}
     </div>
   );
 }
