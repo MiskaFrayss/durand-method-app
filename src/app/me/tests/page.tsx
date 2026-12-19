@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePlayer } from "@/components/playerContext";
 import { Stopwatch } from "@/components/Stopwatch";
 import { guidedFor } from "@/lib/camtests";
+import { unitsOf, resultShown, unitLabel, toShown, fromShown, type Units } from "@/lib/units";
 import { TESTS, ALL_TESTS, rateTest, resultText, progress, RATING_LABEL, type TestDef, type Result, type Rating } from "@/lib/tests";
 
 const RCLS: Record<Rating, string> = { pain: "r-pain", weak: "r-weak", ok: "r-ok", strong: "r-strong" };
@@ -16,6 +17,9 @@ export default function Tests() {
   const [skipped, setSkipped] = useState<Record<string, boolean>>(b.skipped || {});
   const [open, setOpen] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [units, setUnitsState] = useState<Units>(unitsOf(d));
+  const setUnits = (u: Units) => { setUnitsState(u); setDraft({}); if (!readOnly) save((x) => { x.profile = { ...(x.profile || {}), units: u }; }); };
+  const [draft, setDraft] = useState<Record<string, string>>({});
   /* Simple flow: home (5 sections + Start a test) → pick a section → guided page. "hand" = the full list to type results. */
   const [mode, setMode] = useState<"home" | "pick" | "hand">("home");
   const [handSec, setHandSec] = useState<string | null>(null);
@@ -80,7 +84,7 @@ export default function Tests() {
               {rows.map((t) => { const rt = rateTest(t, d); return (
                 <div className="prow" key={t.id}>
                   <span>{t.name}{rt?.asym && <small className="pflag"> {rt.asym}</small>}</span>
-                  <span>{resultText(t, d.baseline.results[t.id])} {rt && <i className={`rtag ${RCLS[rt.rating]}`}>{RATING_LABEL[rt.rating]}</i>}</span>
+                  <span>{resultShown(t, d.baseline.results[t.id], units)} {rt && <i className={`rtag ${RCLS[rt.rating]}`}>{RATING_LABEL[rt.rating]}</i>}</span>
                 </div>
               ); })}
             </div>
@@ -158,21 +162,30 @@ export default function Tests() {
     </div>
   );
   const timed = (t: TestDef) => (t.unit || "").startsWith("sec");
-  const numIn = (t: TestDef, side: "x" | "R" | "L") => (
+  const numIn = (t: TestDef, side: "x" | "R" | "L") => {
+    const key = t.id + side, stored = results[t.id]?.[side];
+    const shown = draft[key] ?? (stored === undefined || stored === "" ? "" : String(toShown(t, +stored, units)));
+    return (
     <>
       <input className="pin" type="number" inputMode="decimal" min={0} max={t.max} disabled={readOnly}
-        value={results[t.id]?.[side] ?? ""} onChange={(e) => setVal(t.id, side, e.target.value)} placeholder={t.unit} />
+        value={shown} onChange={(e) => { const v = e.target.value; setDraft({ ...draft, [key]: v }); setVal(t.id, side, v === "" ? "" : String(fromShown(t, +v, units))); }}
+        placeholder={unitLabel(t, units)} />
       {timed(t) && <Stopwatch max={t.max} decimals={t.lowBest ? 1 : 0} disabled={readOnly}
         onUse={(v) => { const cur = results[t.id]?.[side]; const keep = t.lowBest ? (cur === undefined || cur === "" || v < +cur) : (cur === undefined || cur === "" || v > +cur);
-          if (keep) setVal(t.id, side, String(v)); }} />}
+          if (keep) { setDraft((dd) => { const n = { ...dd }; delete n[key]; return n; }); setVal(t.id, side, String(v)); } }} />}
     </>
-  );
+  ); };
 
   return (
     <>
       <p><button type="button" className="plink" onClick={() => { setMode("home"); window.scrollTo(0, 0); }}>← Back</button></p>
       <h1 className="phello">{handSec ? `${handSec}: by hand` : "Results by hand"}</h1>
       <p className="pmuted">Type a result or fix one. It saves as you type.</p>
+      <div className="pchips" style={{ margin: "10px 0" }}>
+        <span className="phelp" style={{ alignSelf: "center", marginRight: 4 }}>Distances in</span>
+        <button type="button" className="pchip" aria-pressed={units === "imperial"} onClick={() => setUnits("imperial")}>Feet &amp; inches</button>
+        <button type="button" className="pchip" aria-pressed={units === "metric"} onClick={() => setUnits("metric")}>Meters</button>
+      </div>
       <div className="pbar"><i style={{ width: `${(done / total) * 100}%` }} /></div>
       <p className="phelp" style={{ marginBottom: 14 }}>{done} of {total} done. Can&apos;t do one (no gym, no court)? Tap &quot;I can&apos;t do this one&quot;.</p>
 
@@ -190,7 +203,7 @@ export default function Tests() {
                   <button type="button" className="ptesthead" onClick={() => setOpen(isOpen ? null : t.id)} aria-expanded={isOpen}>
                     <span className="tick">{ok ? "✓" : ""}</span>
                     <span className="tname">{t.name}{t.gym && <small> · gym</small>}{t.court && <small> · court</small>}</span>
-                    <span className="tval">{skipped[t.id] ? "skipped" : results[t.id] ? (b.camera?.[t.id] ? "📷 " : "") + resultText(t, results[t.id]) : ""}</span>
+                    <span className="tval">{skipped[t.id] ? "skipped" : results[t.id] ? (b.camera?.[t.id] ? "📷 " : "") + resultShown(t, results[t.id], units) : ""}</span>
                   </button>
                   {isOpen && (
                     <div className="ptestbody">

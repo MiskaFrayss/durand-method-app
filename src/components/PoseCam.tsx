@@ -1,6 +1,7 @@
 "use client";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { Frame } from "@/lib/pose";
+import { setCamOn } from "@/lib/voice";
 
 /* Camera + body tracking, entirely on the phone. MediaPipe Pose (Google) finds 33 body points
    in each frame; we draw them over the picture and hand every frame to the test that's running. */
@@ -11,13 +12,13 @@ const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/p
 const BONES: [number, number][] = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28],
   [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32], [15, 19], [16, 20], [7, 11], [8, 12]];
 
-export interface PoseCamHandle { snapshot: (w?: number) => string | null }
+export interface PoseCamHandle { snapshot: (w?: number) => string | null; restart: () => void }
 interface Props {
   facing: "user" | "environment";
   onFrame: (f: Frame | null, t: number) => void;
   /** Points to highlight (the ones the test needs). */
   focus?: number[];
-  onStatus?: (s: "loading" | "ready" | "error", msg?: string) => void;
+  onStatus?: (s: "loading" | "ready" | "error" | "stalled", msg?: string) => void;
   /** Lines to draw, in video pixels (e.g. the finish line). */
   lines?: { a: { x: number; y: number }; b: { x: number; y: number } }[];
   /** Tap on the picture, in video pixels. */
@@ -52,6 +53,7 @@ export const PoseCam = forwardRef<PoseCamHandle, Props>(function PoseCam({ facin
   const foc = useRef(focus); foc.current = focus;
   const lns = useRef(lines); lns.current = lines;
   const [err, setErr] = useState("");
+  const [run, setRun] = useState(0); // bump to restart the camera
 
   useImperativeHandle(ref, () => ({
     snapshot: (w = 320) => {
@@ -60,11 +62,17 @@ export const PoseCam = forwardRef<PoseCamHandle, Props>(function PoseCam({ facin
       o.getContext("2d")!.drawImage(c, 0, 0, o.width, o.height);
       return o.toDataURL("image/jpeg", 0.6);
     },
+    restart: () => setRun((k) => k + 1),
   }));
 
   useEffect(() => {
-    let stream: MediaStream | null = null, raf = 0, stop = false, lastT = -1;
+    let stream: MediaStream | null = null, raf = 0, stop = false, lastT = -1, lastFrameAt = performance.now(), dog = 0, stalled = false;
     st.current?.("loading");
+    setCamOn(true);
+    /* iPhones pause the camera when the page plays sound in "playback" mode: use the mode that allows both. */
+    try { const n = navigator as Navigator & { audioSession?: { type: string } }; if (n.audioSession) n.audioSession.type = "play-and-record"; } catch { /* ignore */ }
+    const onVis = () => { if (!document.hidden) video.current?.play().catch(() => {}); };
+    document.addEventListener("visibilitychange", onVis);
     (async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
@@ -73,11 +81,23 @@ export const PoseCam = forwardRef<PoseCamHandle, Props>(function PoseCam({ facin
         const lm = await getLandmarker();
         if (stop) return;
         st.current?.("ready");
+        lastFrameAt = performance.now();
+        /* Watchdog: if the picture stops (phone paused the video, the camera was interrupted by sound or a call),
+           nudge it, then restart the camera. */
+        dog = window.setInterval(() => {
+          if (stop) return;
+          const idle = performance.now() - lastFrameAt;
+          if (idle > 1200) v.play().catch(() => {});
+          if (idle > 3000 && !stalled) { stalled = true; st.current?.("stalled"); }
+          const tr = stream?.getVideoTracks()[0];
+          if (idle > 4000 || (tr && tr.readyState === "ended")) { stop = true; setRun((k) => k + 1); }
+        }, 1000);
         const loop = () => {
           if (stop) return;
           raf = requestAnimationFrame(loop);
           if (v.readyState < 2 || v.currentTime === lastT) return;
-          lastT = v.currentTime;
+          lastT = v.currentTime; lastFrameAt = performance.now();
+          if (stalled) { stalled = false; st.current?.("ready"); }
           const now = performance.now();
           const W = v.videoWidth, H = v.videoHeight, c = canvas.current!;
           if (c.width !== W) { c.width = W; c.height = H; }
@@ -122,12 +142,13 @@ export const PoseCam = forwardRef<PoseCamHandle, Props>(function PoseCam({ facin
         setErr(m); st.current?.("error", m);
       }
     })();
-    return () => { stop = true; cancelAnimationFrame(raf); stream?.getTracks().forEach((t) => t.stop()); };
-  }, [facing]);
+    return () => { stop = true; cancelAnimationFrame(raf); clearInterval(dog); document.removeEventListener("visibilitychange", onVis);
+      stream?.getTracks().forEach((t) => t.stop()); setCamOn(false); };
+  }, [facing, run]);
 
   return (
     <div className="camwrap">
-      <video ref={video} playsInline muted style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
+      <video ref={video} playsInline muted autoPlay style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", pointerEvents: "none" }} />
       <canvas ref={canvas} className="camcanvas" onClick={(e) => {
         if (!onTap || !canvas.current) return;
         const r = canvas.current.getBoundingClientRect(), c = canvas.current;

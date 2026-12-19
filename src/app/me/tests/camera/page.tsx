@@ -5,7 +5,8 @@ import { usePlayer } from "@/components/playerContext";
 import { PoseCam, type PoseCamHandle } from "@/components/PoseCam";
 import { testById, TESTS } from "@/lib/tests";
 import { GUIDED, SECS, type Engine, type GuidedTest } from "@/lib/camtests";
-import { speak, talking, unlock } from "@/lib/voice";
+import { speak as rawSpeak, talking, unlock } from "@/lib/voice";
+import { unitsOf, unitText, unitLabel, toShown, fromShown, type Units } from "@/lib/units";
 import { J, type Ctx, type Frame, type Outcome, type Pt, type Side } from "@/lib/pose";
 
 /* Guided Baseline tests: the phone shows and says what to do, watches with the camera (or runs the
@@ -16,6 +17,11 @@ type Phase = "intro" | "count" | "find" | "calib" | "measure" | "result" | "done
 
 const sideTxt = (s: Step) => (s.side === "x" ? "" : s.g.sideLabel ? ` (${s.g.sideLabel(s.side)})` : s.side === "R" ? ": right" : ": left");
 const stepName = (s: Step) => `${s.g.name}${sideTxt(s)}`;
+/* Feet/inches or meters for everything the voice says (set from the player's choice on each render). */
+let UNITS: Units = "imperial";
+const setSpeechUnits = (u: Units) => { UNITS = u; };
+const speak = (t: string) => rawSpeak(unitText(t, UNITS));
+
 /* One-screen rules per section for the simple flow (Tests → Start a test → section). */
 const SEC_RULES: Record<string, string[]> = {
   Mobility: ["Move slowly. Stop if it hurts.", "You need a wall, a stick or broom, and a tape measure."],
@@ -52,6 +58,10 @@ export default function GuidedTests() {
   const { a, save, readOnly, href } = usePlayer();
   const d = a.data || {};
   const us = d.contact?.country === "United States" || !d.contact?.country;
+  const [units, setUnitsState] = useState<Units>(unitsOf(d));
+  useEffect(() => { setSpeechUnits(units); }, [units]);
+  const ut = (x: string) => unitText(x, units);
+  const setUnits = async (u: Units) => { setUnitsState(u); setSpeechUnits(u); if (!readOnly) await save((x) => { x.profile = { ...(x.profile || {}), units: u }; }); };
   const [heightCm, setHeightCm] = useState<number>(+d.profile?.heightCm || +d.growth?.heightCm || 0);
   const [hUnit, setHUnit] = useState<"cm" | "ft">(us ? "ft" : "cm");
   const [hIn, setHIn] = useState({ cm: "", ft: "", inch: "" });
@@ -84,9 +94,12 @@ export default function GuidedTests() {
   const [photo, setPhoto] = useState<string | null>(null);
   const [nextIn, setNextIn] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [log, setLog] = useState<{ name: string; text: string; img?: string | null }[]>([]);
+  const [log, setLog] = useState<{ k: number; name: string; text: string; img?: string | null }[]>([]);
+  const [manual, setManual] = useState(false);
+  const [redoOnly, setRedoOnly] = useState(false);
+  const addLog = (e: { k: number; name: string; text: string; img?: string | null }) => setLog((l) => [...l.filter((x) => x.k !== e.k), e].sort((p, q) => p.k - q.k));
   const [handLater, setHandLater] = useState<string[]>([]);
-  const [camStatus, setCamStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [camStatus, setCamStatus] = useState<"loading" | "ready" | "error" | "stalled">("loading");
   const [kg, setKg] = useState<Record<string, string>>({});
   const [kgUnit, setKgUnit] = useState<"kg" | "lb">(us ? "lb" : "kg");
   const [line, setLine] = useState<Pt[]>([]);
@@ -188,12 +201,20 @@ export default function GuidedTests() {
   /* ---------- result → next ---------- */
   const [auto, setAuto] = useState(false);
   const next = useCallback(() => {
+    setManual(false);
+    if (redoOnly) { setRedoOnly(false); go("done"); return; }
     if (i + 1 >= steps.length) { go("done"); speak("All done. Great work!"); return; }
     const cur = steps[i], nx = steps[i + 1];
     setI(i + 1); setLine([]);
     if (cur.g.id === nx.g.id) { eng.current.phase = "intro"; setPhase("intro"); setTimeout(() => setAuto(true), 50); }
     else { go("intro"); if (nx.g.rear) setFacing("environment"); speak(briefing(nx)); }
-  }, [steps, i, go]);
+  }, [steps, i, go, redoOnly]);
+  /* Back to the previous test (or any test from the done screen) to do it again. */
+  const goTo = useCallback((k: number, only = false) => {
+    eng.current.engine = null; setAction(null); setManual(false); setPaused(true); setNextIn(0);
+    setRedoOnly(only); setI(k); setLine([]); go("intro");
+    const nx = steps[k]; if (nx) { setFacing(nx.g.rear ? "environment" : "user"); speak(briefing(nx)); }
+  }, [steps, go]);
   useEffect(() => { if (auto) { setAuto(false); startStep(true); } }, [auto, startStep]); // eslint-disable-line react-hooks/set-state-in-effect
 
   const keep = useCallback(async (painful = false) => {
@@ -223,13 +244,38 @@ export default function GuidedTests() {
         if (x.baseline.skipped?.[id]) delete x.baseline.skipped[id];
       }
     });
-    setLog((l) => [...l, { name: stepName(s), text: painful ? "Painful: logged, Sébastien will adapt" : outcomes.map((o) => o.summary).join(" · "), img: painful ? null : photo }]);
+    addLog({ k: i, name: stepName(s), text: painful ? "Painful: logged, Sébastien will adapt" : outcomes.map((o) => o.summary).join(" · "), img: painful ? null : photo });
     next();
-  }, [steps, i, outcomes, photo, readOnly, save, next]);
+  }, [steps, i, outcomes, photo, readOnly, save, next]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* Typing a result instead of the camera, for this one test. Values typed in the player's units, stored metric. */
+  const [hand, setHand] = useState<Record<string, string>>({});
+  const saveHand = async () => {
+    const s = steps[i]; const at = new Date().toISOString();
+    const vals: Record<string, number> = {};
+    for (const id of s.g.fills) {
+      const t = testById(id); const raw = hand[id]; if (!t || raw == null || raw === "") continue;
+      vals[id] = t.type === "score" ? +raw : fromShown(t, +raw, units);
+    }
+    if (!readOnly && Object.keys(vals).length) await save((x) => {
+      x.baseline = { status: "in-progress", results: {}, skipped: {}, ...x.baseline };
+      if (x.baseline.status === "not-started") x.baseline.status = "in-progress";
+      x.baseline.results = x.baseline.results || {};
+      for (const [id, v] of Object.entries(vals)) {
+        x.baseline.results[id] = { ...(x.baseline.results[id] || {}), [s.side]: v };
+        if (x.baseline.camera?.[id]?.[s.side]) delete x.baseline.camera[id][s.side];
+        if (x.baseline.skipped?.[id]) delete x.baseline.skipped[id];
+      }
+      x.baseline.byHandAt = at;
+    });
+    addLog({ k: i, name: stepName(s), text: Object.entries(vals).map(([id, v]) => { const t = testById(id)!; return t.type === "score" ? t.scale![v] : `${toShown(t, v, units)} ${unitLabel(t, units).split(" (")[0]}`; }).join(" · ") + " (by hand)" });
+    setHand({}); stopAll(); next();
+  };
+  const stopAll = () => { eng.current.engine = null; setAction(null); };
 
   const byHand = () => {
     const s = steps[i]; setHandLater((h) => [...new Set([...h, s.g.name])]);
-    setLog((l) => [...l, { name: stepName(s), text: "To enter by hand" }]);
+    addLog({ k: i, name: stepName(s), text: "To enter by hand" });
     next();
   };
 
@@ -291,11 +337,17 @@ export default function GuidedTests() {
             {(SEC_RULES[secMode] || []).map((r) => <li key={r}>{r}</li>)}
             <li>Prop your phone up so the camera sees you. Only the results and one photo per test are saved.</li>
           </ul>
+          <div className="pchips" style={{ marginTop: 12 }}>
+            <span className="phelp" style={{ alignSelf: "center", marginRight: 4 }}>Distances in</span>
+            <button type="button" className="pchip" aria-pressed={units === "imperial"} onClick={() => setUnits("imperial")}>Feet &amp; inches</button>
+            <button type="button" className="pchip" aria-pressed={units === "metric"} onClick={() => setUnits("metric")}>Meters</button>
+          </div>
         </div>
         {heightCard}
         {readOnly && <p className="pwarn">Read-only: you&apos;re viewing a real player&apos;s app. Results won&apos;t be saved.</p>}
         <button className="btn btn-ball bigbtn" disabled={!hOk || !steps.length} onClick={startNow}>I&apos;m ready</button>
         {!hOk && <p className="phelp" style={{ marginTop: 6 }}>Enter your height to start.</p>}
+        <p style={{ textAlign: "center", marginTop: 14 }}><Link className="plink" href={`${href("/me/tests")}${href("/me/tests").includes("?") ? "&" : "?"}hand=${encodeURIComponent(secMode)}`}>No camera? Enter all {secMode} results by hand</Link></p>
       </>
     );
     return (
@@ -317,6 +369,11 @@ export default function GuidedTests() {
             <li>Warm up before power, speed and cardio: run 5 min, skipping rope 2 min, a few jumps.</li>
             <li>If anything hurts, stop and tap &quot;It hurts&quot;.</li>
           </ul>
+          <div className="pchips" style={{ marginTop: 12 }}>
+            <span className="phelp" style={{ alignSelf: "center", marginRight: 4 }}>Distances in</span>
+            <button type="button" className="pchip" aria-pressed={units === "imperial"} onClick={() => setUnits("imperial")}>Feet &amp; inches</button>
+            <button type="button" className="pchip" aria-pressed={units === "metric"} onClick={() => setUnits("metric")}>Meters</button>
+          </div>
         </div>
         {heightCard}
         {SECS.map((sec) => {
@@ -353,7 +410,16 @@ export default function GuidedTests() {
       <>
         <div className="donebig">✓</div>
         <h1 className="phello" style={{ textAlign: "center" }}>{secMode} done!</h1>
-        <p className="pmuted" style={{ textAlign: "center", marginBottom: 14 }}>Your results are saved. Sébastien sees every result and photo.</p>
+        <p className="pmuted" style={{ textAlign: "center", marginBottom: 14 }}>Your results are saved. Not happy with one? Tap Redo.</p>
+        {log.length > 0 && (
+          <div className="pcard">
+            {log.map((l) => (
+              <div className="camres" key={l.k}>{l.img ? <img src={l.img} alt="" /> : <span />}
+                <div style={{ flex: 1 }}><b>{l.name}</b><p className="phelp">{ut(l.text)}</p></div>
+                <button type="button" className="btn btn-ghostd btn-sm" onClick={() => goTo(l.k, true)}>Redo</button></div>
+            ))}
+          </div>
+        )}
         {byHandLeft.length > 0 && (
           <div className="pcard"><p><b>{byHandLeft.length === 1 ? "One more" : `${byHandLeft.length} more`} to enter by hand:</b> {byHandLeft.map((t) => t.name).join(", ")}.</p>
             <Link className="btn btn-ghostd" style={{ marginTop: 10 }} href={`${testsHref}${sep}hand=${encodeURIComponent(secMode)}`}>Enter {byHandLeft.length === 1 ? "it" : "them"} now</Link></div>
@@ -384,25 +450,50 @@ export default function GuidedTests() {
   const g = s.g;
   const needKg = g.input === "kg" && !(+(kg[g.id] || 0) > 0);
   const needLine = !!g.tapLine && line.length < 2;
-  const showCam = !g.noCamera && (phase !== "intro" || !!g.tapLine);
+  const showCam = !g.noCamera && !manual; // camera stays on during the instructions too
+  const bigShown = live.unit === "cm" && units === "imperial" && live.big != null && !isNaN(+live.big) ? String(Math.round(+live.big / 2.54)) : live.big;
+  const unitShown = live.unit === "cm" && units === "imperial" ? "in" : live.unit;
   return (
     <>
       <div className="camtop">
-        <span className="phelp">{i + 1} / {steps.length}</span>
+        {i > 0 && (phase === "intro" || phase === "result") && !redoOnly
+          ? <button type="button" className="plink" onClick={() => goTo(i - 1)}>← Previous</button>
+          : <span className="phelp">{i + 1} / {steps.length}</span>}
         <b>{stepName(s)}</b>
         {!g.noCamera ? <button type="button" className="plink" onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}>Flip camera</button> : <span />}
       </div>
 
-      {phase === "intro" && (
+      {manual && (
+        <div className="pcard">
+          <h2>{stepName(s)}</h2>
+          <p className="pmuted" style={{ marginBottom: 10 }}>Type your result.</p>
+          {g.fills.length === 0 && <p className="phelp">Nothing to type for this one. Skip it.</p>}
+          {g.fills.map((id) => { const t = testById(id); if (!t) return null; return (
+            <div key={id} style={{ marginBottom: 12 }}>
+              {g.fills.length > 1 && <p className="eyebrow">{t.name}</p>}
+              {t.type === "score"
+                ? <div className="pchips">{t.scale!.map((lab, v) => <button key={v} type="button" className="pchip" aria-pressed={hand[id] === String(v)} onClick={() => setHand({ ...hand, [id]: String(v) })}>{lab}</button>)}</div>
+                : <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <input className="pin" type="number" inputMode="decimal" min={0} style={{ maxWidth: 160 }} value={hand[id] ?? ""} onChange={(e) => setHand({ ...hand, [id]: e.target.value })} />
+                    <span className="phelp">{unitLabel(t, units)}</span></div>}
+            </div>
+          ); })}
+          <button className="btn btn-ball bigbtn" disabled={readOnly || (g.fills.length > 0 && g.fills.every((id) => hand[id] == null || hand[id] === ""))} onClick={saveHand}>Save and continue</button>
+          <div className="pnav"><button className="plink" onClick={() => setManual(false)}>← Use the camera instead</button>
+            <button className="plink" onClick={byHand}>Skip for now</button></div>
+        </div>
+      )}
+
+      {phase === "intro" && !manual && (
         <div className="pcard">
           {g.video ? <video className="camdemo" src={g.video} autoPlay loop muted playsInline poster={g.img} />
             : g.img ? <img className="camdemo" src={g.img} alt={`${g.name}: how to do it`} /> : null}
           <h2 style={{ marginTop: 10 }}>{stepName(s)}</h2>
           {g.measures && !secMode && <p className="pmuted">{g.measures}</p>}
           <p className="eyebrow" style={{ marginTop: 14 }}>How to do it</p>
-          <p style={{ fontSize: 17 }}>{g.doIt}</p>
+          <p style={{ fontSize: 17 }}>{ut(g.doIt)}</p>
           <p className="eyebrow" style={{ marginTop: 14 }}>Phone · {VIEW[g.view]}</p>
-          <p>{g.place}</p>
+          <p>{ut(g.place)}</p>
           {g.note && !secMode && <p className="phelp" style={{ marginTop: 8 }}>{g.note}</p>}
           {g.input === "kg" && (
             <div style={{ marginTop: 12 }}>
@@ -419,20 +510,20 @@ export default function GuidedTests() {
             I&apos;m ready: start the test</button>
           {needKg && <p className="phelp" style={{ marginTop: 6 }}>Enter the weight first.</p>}
           <div className="pnav"><button className="plink" onClick={() => speak(briefing(s))}>🔊 Hear it again</button>
-            <button className="plink" onClick={byHand}>I&apos;ll do this one by hand</button></div>
+            <button className="plink" onClick={() => { stopAll(); setManual(true); }}>Enter it by hand</button></div>
         </div>
       )}
 
-      {!g.noCamera && (
-        <div style={{ display: showCam ? "block" : "none", position: "relative" }}>
+      {showCam && (
+        <div style={{ position: "relative" }}>
           <PoseCam ref={cam} facing={facing} onFrame={onFrame} focus={g.need(s.side)} onStatus={(x) => setCamStatus(x)}
             lines={line.length === 2 ? [{ a: line[0], b: line[1] }] : line.length === 1 ? [{ a: line[0], b: line[0] }] : []}
             onTap={phase === "intro" && g.tapLine ? (x, y) => setLine((l) => (l.length >= 2 ? [{ x, y, v: 1 }] : [...l, { x, y, v: 1 }])) : undefined} />
           {phase !== "result" && phase !== "intro" && (
             <div className="camhud">
               {phase === "count" && <div className="cambig">{live.count}</div>}
-              {phase === "measure" && live.big != null && <div className="cambig">{live.big}<small>{live.unit === "°" ? "°" : ` ${live.unit ?? ""}`}</small></div>}
-              <div className="cammsg">{camStatus === "loading" ? "Starting the camera…" : live.msg}</div>
+              {phase === "measure" && live.big != null && <div className="cambig">{bigShown}<small>{unitShown === "°" ? "°" : ` ${unitShown ?? ""}`}</small></div>}
+              <div className="cammsg">{camStatus === "loading" ? "Starting the camera…" : camStatus === "stalled" ? "The camera paused. Restarting…" : ut(live.msg)}</div>
               {(phase === "measure" || phase === "calib") && live.left != null && live.left > 0 && <div className="camleft">{live.left}s</div>}
               {phase === "measure" && live.prog != null && <div className="camhold"><i style={{ width: `${Math.min(1, live.prog) * 100}%` }} /></div>}
             </div>
@@ -453,7 +544,14 @@ export default function GuidedTests() {
         <button className="btn btn-ball camaction" onClick={() => action.run()}>{action.label}</button>
       )}
 
-      {phase === "result" && (
+      {camStatus === "stalled" && !manual && (
+        <div className="pnav" style={{ justifyContent: "center" }}>
+          <button className="btn btn-ghostd" onClick={() => cam.current?.restart()}>Restart the camera</button>
+          <button className="btn btn-ghostd" onClick={() => { stopAll(); setManual(true); }}>Enter it by hand</button>
+        </div>
+      )}
+
+      {phase === "result" && !manual && (
         <div className="pcard">
           {photo && <img className="camphoto" src={photo} alt="Your best position" />}
           {outcomes.length ? outcomes.map((o, k) => {
@@ -461,7 +559,7 @@ export default function GuidedTests() {
             return (
               <div key={k} style={{ marginTop: 8 }}>
                 {td && <p className="eyebrow">{td.name}</p>}
-                <p style={{ fontSize: 20, fontWeight: 700 }}>{o.summary}</p>
+                <p style={{ fontSize: 20, fontWeight: 700 }}>{ut(o.summary)}</p>
                 {o.score != null && td?.scale && <p className="pok" style={{ marginTop: 6 }}>{td.scale[o.score]}</p>}
                 {o.issues.length > 0 && <p className="pwarn" style={{ marginTop: 6 }}>{o.issues.join(". ")}</p>}
               </div>
@@ -472,15 +570,16 @@ export default function GuidedTests() {
             <div className="pnav" style={{ marginTop: 0 }}>
               <button className="btn btn-ghostd" onClick={() => startStep(false)}>Redo</button>
               <button className="btn btn-ghostd" onClick={() => keep(true)}>It hurts</button>
-              <button className="btn btn-ghostd" onClick={byHand}>By hand</button>
+              <button className="btn btn-ghostd" onClick={() => { setPaused(true); setNextIn(0); setManual(true); }}>By hand</button>
             </div>
             {nextIn > 0 && !paused && <button className="plink" onClick={() => { setPaused(true); setNextIn(0); }}>Pause</button>}
           </div>
         </div>
       )}
-      {(phase === "count" || phase === "find" || phase === "calib" || phase === "measure") && (
+      {(phase === "count" || phase === "find" || phase === "calib" || phase === "measure") && !manual && (
         <div className="pnav">
           <button className="plink" onClick={() => { eng.current.engine = null; setAction(null); go("intro"); }}>Stop</button>
+          <button className="plink" onClick={() => { stopAll(); go("intro"); setManual(true); }}>Enter it by hand</button>
           <button className="plink" disabled={phase !== "measure"} onClick={() => { eng.current.engine?.stop?.(); if (g.noCamera) finish(); }}>Finish now</button>
         </div>
       )}

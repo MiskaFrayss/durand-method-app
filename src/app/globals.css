@@ -323,7 +323,7 @@ input[type="range"] { accent-color: var(--ball); width: 100%; }
 .camtick input { width: 20px; height: 20px; accent-color: var(--ball); }
 .camtop { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
 .camwrap { position: relative; border-radius: 14px; overflow: hidden; background: #000; }
-.camcanvas { display: block; width: 100%; height: auto; max-height: 72vh; object-fit: contain; }
+.camcanvas { position: relative; z-index: 1; display: block; width: 100%; height: auto; max-height: 72vh; object-fit: contain; }
 .camerr { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; color: #ffb4a6; background: rgba(0,0,0,.75); }
 .camhud { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 12px; }
 .cambig { align-self: center; margin-top: 8%; font-family: var(--display); font-size: 84px; font-weight: 800; color: var(--ball); text-shadow: 0 2px 12px rgba(0,0,0,.7); line-height: 1; }

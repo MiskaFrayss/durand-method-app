@@ -8,6 +8,9 @@ let el: HTMLAudioElement | null = null;
 let useServer = true;
 let builtinTalking = false;
 const SILENT = "/silence.mp3";
+/* While the camera runs, sound must use "play-and-record": "playback" makes iPhones pause the camera. */
+let camOn = false;
+export function setCamOn(on: boolean) { camOn = on; }
 
 function audio() {
   if (!el) { el = new Audio(); el.setAttribute("playsinline", ""); el.preload = "auto"; }
@@ -18,7 +21,7 @@ const clean = (t: string) => t.replace(/–/g, " to ").replace(/(\d) m\b/g, "$1 
 /** Call inside a tap: lets the page play sound from then on. */
 export function unlock() {
   // Safari 16.4+: ask for "playback" audio, which ignores the silent switch where the phone allows it.
-  try { const n = navigator as Navigator & { audioSession?: { type: string } }; if (n.audioSession) n.audioSession.type = "playback"; } catch { /* ignore */ }
+  try { const n = navigator as Navigator & { audioSession?: { type: string } }; if (n.audioSession) n.audioSession.type = camOn ? "play-and-record" : "playback"; } catch { /* ignore */ }
   try { const a = audio(); a.onerror = null; a.src = SILENT; a.play().catch(() => {}); } catch { /* ignore */ }
   try { const ss = window.speechSynthesis; ss.resume(); const u = new SpeechSynthesisUtterance(" "); u.volume = 0; ss.speak(u); } catch { /* ignore */ }
 }
