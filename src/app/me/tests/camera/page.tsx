@@ -589,7 +589,7 @@ export default function GuidedTests() {
           <PoseCam ref={cam} facing={facing} onFrame={onFrame} focus={g.need(s.side)} onStatus={(x) => setCamStatus(x)}
             lines={line.length === 2 ? [{ a: line[0], b: line[1] }] : line.length === 1 ? [{ a: line[0], b: line[0] }] : []}
             onTap={phase === "intro" && g.tapLine ? (x, y) => setLine((l) => (l.length >= 2 ? [{ x, y, v: 1 }] : [...l, { x, y, v: 1 }])) : undefined} />
-          {phase !== "result" && phase !== "intro" && (
+          {phase !== "intro" && (
             <div className="camhud">
               {phase === "count" && <div className="cambig">{live.count}</div>}
               {phase === "measure" && live.big != null && <div className="cambig">{bigShown}<small>{unitShown === "°" ? "°" : ` ${unitShown ?? ""}`}</small></div>}
