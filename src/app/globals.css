@@ -344,3 +344,19 @@ input[type="range"] { accent-color: var(--ball); width: 100%; }
 .camvoice { text-align: center; }
 .camdemo { width: 100%; max-height: 300px; object-fit: contain; background: #fff; border-radius: 10px; display: block; }
 .camstart { width: 100%; margin-top: 14px; position: sticky; bottom: 78px; z-index: 5; box-shadow: 0 4px 18px rgba(0,0,0,.35); font-size: 17px; padding: 14px; }
+
+/* Simple test flow: Start a test → pick a section → guided page */
+.bigbtn { width: 100%; justify-content: center; font-size: 18px; padding: 16px 22px; margin-top: 6px; }
+.secstat { display: grid; gap: 8px; }
+.secstat div { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 8px; background: var(--court); font-weight: 600; }
+.secstat div.done { color: var(--ok); }
+.secstat small { color: var(--muted-dark); font-weight: 400; }
+.secpick { display: grid; gap: 10px; }
+.secbtn { display: grid; grid-template-columns: 72px 1fr auto; gap: 14px; align-items: center; background: var(--court-2); border: 1.5px solid var(--hair); border-radius: 12px; padding: 10px; color: var(--line) !important; text-decoration: none; }
+.secbtn:hover { border-color: var(--ball); }
+.secbtn img { width: 72px; height: 56px; object-fit: cover; border-radius: 8px; background: var(--court); }
+.secbtn b { display: block; font-size: 22px; line-height: 1.1; }
+.secbtn small { color: var(--muted-dark); font-size: 13px; }
+.secbtn .go { font-size: 24px; color: var(--ball); padding-right: 6px; }
+.secrules { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 8px; font-size: 16px; }
+.donebig { font-size: 64px; line-height: 1; color: var(--ok); text-align: center; margin: 8px 0; }

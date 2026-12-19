@@ -16,6 +16,14 @@ export default function Tests() {
   const [skipped, setSkipped] = useState<Record<string, boolean>>(b.skipped || {});
   const [open, setOpen] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
+  /* Simple flow: home (5 sections + Start a test) → pick a section → guided page. "hand" = the full list to type results. */
+  const [mode, setMode] = useState<"home" | "pick" | "hand">("home");
+  const [handSec, setHandSec] = useState<string | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("pick")) setMode("pick"); // eslint-disable-line react-hooks/set-state-in-effect
+    else if (q.get("hand")) { setMode("hand"); setHandSec(q.get("hand")); setOpen(null); }
+  }, []);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /* Save a moment after the last keystroke. */
@@ -82,7 +90,65 @@ export default function Tests() {
     );
   }
 
-  /* ---------- entering results ---------- */
+  /* ---------- simple flow: home and pick ---------- */
+  const secDone = (sec: string) => TESTS.find((g) => g.sec === sec)!.tests.every((t0) => isDone({ ...t0, sec }));
+  const left = TESTS.filter((g) => !secDone(g.sec));
+  const withQ = (path: string, q: string) => { const h = href(path); return `${h}${h.includes("?") ? "&" : "?"}${q}`; };
+  const MIN: Record<string, number> = { Mobility: 15, Balance: 5, Power: 20, Speed: 10, Cardio: 12 };
+  const IMG: Record<string, string> = { Mobility: "dorsi", Balance: "balopen", Power: "jump1", Speed: "shuttle", Cardio: "interval" };
+
+  if (mode === "pick") {
+    return (
+      <>
+        <p><button type="button" className="plink" onClick={() => setMode("home")}>← Back</button></p>
+        <h1 className="phello">Which test?</h1>
+        <p className="pmuted" style={{ marginBottom: 14 }}>Pick one. You can do the others later.</p>
+        <div className="secpick">
+          {left.map((g) => {
+            const n = g.tests.filter((t0) => !isDone({ ...t0, sec: g.sec })).length;
+            return (
+              <Link key={g.sec} className="secbtn" href={withQ("/me/tests/camera", `sec=${encodeURIComponent(g.sec)}`)}>
+                <img src={`/tests/${IMG[g.sec]}.jpg`} alt="" />
+                <span><b>{g.sec}</b><small>{n} test{n > 1 ? "s" : ""} · about {MIN[g.sec]} min</small></span>
+                <span className="go" aria-hidden="true">›</span>
+              </Link>
+            );
+          })}
+        </div>
+      </>
+    );
+  }
+
+  if (mode === "home") {
+    return (
+      <>
+        <h1 className="phello">{left.length === TESTS.length ? "Let's test you" : left.length ? "Keep going" : "All done"}</h1>
+        <p className="pmuted" style={{ marginBottom: 14 }}>{left.length ? "5 short tests. Do them one at a time, today or over a couple of days." : "Send them to Sébastien and he builds your program."}</p>
+        <div className="pcard secstat">
+          {TESTS.map((g) => <div key={g.sec} className={secDone(g.sec) ? "done" : ""}><span>{g.sec}</span><small>{secDone(g.sec) ? "✓ Done" : "To do"}</small></div>)}
+        </div>
+        {readOnly && <p className="pwarn">Read-only: you&apos;re viewing a real player&apos;s app.</p>}
+        {left.length > 0
+          ? <button className="btn btn-ball bigbtn" onClick={() => { setMode("pick"); window.scrollTo(0, 0); }}>Start a test</button>
+          : confirm
+            ? <div className="pcard"><p><b>Send your results to Sébastien?</b> You can&apos;t change them after sending (you can re-test later).</p>
+                <div className="pnav" style={{ marginTop: 10 }}><button className="btn btn-ghostd" onClick={() => setConfirm(false)}>Not yet</button>
+                  <button className="btn btn-ball" onClick={send} disabled={readOnly}>Send</button></div></div>
+            : <button className="btn btn-ball bigbtn" disabled={readOnly} onClick={() => setConfirm(true)}>Send my results to Sébastien</button>}
+        <p style={{ textAlign: "center", marginTop: 16 }}>
+          <button type="button" className="plink" onClick={() => { setMode("hand"); setHandSec(null); window.scrollTo(0, 0); }}>Enter or edit results by hand</button>
+          {left.length > 0 && done >= 5 && <> · <button type="button" className="plink" onClick={() => setConfirm(true)}>Send what I have</button></>}
+        </p>
+        {left.length > 0 && confirm && (
+          <div className="pcard"><p><b>Send your results to Sébastien?</b> {total - done} still to do. You can&apos;t change them after sending.</p>
+            <div className="pnav" style={{ marginTop: 10 }}><button className="btn btn-ghostd" onClick={() => setConfirm(false)}>Not yet</button>
+              <button className="btn btn-ball" onClick={send} disabled={readOnly}>Send</button></div></div>
+        )}
+      </>
+    );
+  }
+
+  /* ---------- entering results by hand ---------- */
   const scoreRow = (t: TestDef, side: "x" | "R" | "L") => (
     <div className="pchips">
       {t.scale!.map((label, i) => (
@@ -104,18 +170,13 @@ export default function Tests() {
 
   return (
     <>
-      <h1 className="phello">Baseline tests</h1>
-      <p className="pmuted">Over 1 or 2 days, warmed up, with someone to help you measure. Results save as you type.</p>
+      <p><button type="button" className="plink" onClick={() => { setMode("home"); window.scrollTo(0, 0); }}>← Back</button></p>
+      <h1 className="phello">{handSec ? `${handSec}: by hand` : "Results by hand"}</h1>
+      <p className="pmuted">Type a result or fix one. It saves as you type.</p>
       <div className="pbar"><i style={{ width: `${(done / total) * 100}%` }} /></div>
-      {(
-        <Link className="pcard camcta" href={href("/me/tests/camera")}>
-          <span className="camcta-ic" aria-hidden="true">📷</span>
-          <span><b>Do your tests with the camera</b><br /><span className="phelp">Prop up your phone and follow the voice: it measures angles, times, jumps and reps, checks your form and fills in the results for you.</span></span>
-        </Link>
-      )}
       <p className="phelp" style={{ marginBottom: 14 }}>{done} of {total} done. Can&apos;t do one (no gym, no court)? Tap &quot;I can&apos;t do this one&quot;.</p>
 
-      {TESTS.map((g) => {
+      {TESTS.filter((g) => !handSec || g.sec === handSec).map((g) => {
         const tests = g.tests.map((t0) => ({ ...t0, sec: g.sec }));
         const gDone = tests.filter(isDone).length;
         return (

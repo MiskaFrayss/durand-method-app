@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePlayer } from "@/components/playerContext";
 import { PoseCam, type PoseCamHandle } from "@/components/PoseCam";
-import { testById } from "@/lib/tests";
+import { testById, TESTS } from "@/lib/tests";
 import { GUIDED, SECS, type Engine, type GuidedTest } from "@/lib/camtests";
 import { speak, talking, unlock } from "@/lib/voice";
 import { J, type Ctx, type Frame, type Outcome, type Pt, type Side } from "@/lib/pose";
@@ -16,6 +16,14 @@ type Phase = "intro" | "count" | "find" | "calib" | "measure" | "result" | "done
 
 const sideTxt = (s: Step) => (s.side === "x" ? "" : s.g.sideLabel ? ` (${s.g.sideLabel(s.side)})` : s.side === "R" ? ": right" : ": left");
 const stepName = (s: Step) => `${s.g.name}${sideTxt(s)}`;
+/* One-screen rules per section for the simple flow (Tests → Start a test → section). */
+const SEC_RULES: Record<string, string[]> = {
+  Mobility: ["Move slowly. Stop if it hurts.", "You need a wall, a stick or broom, and a tape measure."],
+  Balance: ["In socks, with space around you.", "3 tries per side. We keep your best."],
+  Power: ["Warm up first: run 5 min, jump rope 2 min, a few jumps.", "No gym? Skip the machine tests."],
+  Speed: ["On a tennis court, warmed up.", "3 tries. We keep your best."],
+  Cardio: ["Court or treadmill: do the one you can."],
+};
 const VIEW: Record<GuidedTest["view"], string> = { side: "side view", front: "front view", back: "from behind", court: "on court", none: "no camera" };
 
 /** Everything a player needs to hear to set up a test, read out so they don't have to read from 3 meters away. */
@@ -48,11 +56,21 @@ export default function GuidedTests() {
   const [hUnit, setHUnit] = useState<"cm" | "ft">(us ? "ft" : "cm");
   const [hIn, setHIn] = useState({ cm: "", ft: "", inch: "" });
   const [pick, setPick] = useState<Record<string, boolean>>({});
+  const [secMode, setSecMode] = useState<string | null>(null);
+  const gDone = (g: GuidedTest) => (g.fills.length ? g.fills.every((id) => d.baseline?.results?.[id] != null || d.baseline?.skipped?.[id])
+    : !!d.baseline?.posture?.[g.id === "posture-front" ? "imgFront" : "imgSide"]);
   useEffect(() => {
-    const only = new URLSearchParams(window.location.search).get("only");
-    const ids = only ? only.split(",") : GUIDED.filter((g) => g.sec === "Mobility").map((g) => g.id);
-    setPick(Object.fromEntries(ids.map((id) => [id, true]))); // eslint-disable-line react-hooks/set-state-in-effect
-  }, []);
+    const q = new URLSearchParams(window.location.search);
+    const only = q.get("only"), sec = q.get("sec");
+    let ids: string[];
+    if (sec) {
+      const inSec = GUIDED.filter((g) => g.sec === sec);
+      const todo = inSec.filter((g) => !gDone(g));
+      ids = (todo.length ? todo : inSec).map((g) => g.id);
+      setSecMode(sec); // eslint-disable-line react-hooks/set-state-in-effect
+    } else ids = only ? only.split(",") : GUIDED.filter((g) => g.sec === "Mobility").map((g) => g.id);
+    setPick(Object.fromEntries(ids.map((id) => [id, true])));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [started, setStarted] = useState(false);
   const [facing, setFacing] = useState<"user" | "environment">("user");
 
@@ -236,8 +254,50 @@ export default function GuidedTests() {
       const cm = hUnit === "cm" ? +v.cm : (+v.ft * 12 + +v.inch) * 2.54;
       setHeightCm(cm >= 100 && cm <= 230 ? Math.round(cm) : 0);
     };
-    const done = (g: GuidedTest) => (g.fills.length ? g.fills.every((id) => d.baseline?.results?.[id] != null)
-      : !!d.baseline?.posture?.[g.id === "posture-front" ? "imgFront" : "imgSide"]);
+    const done = gDone;
+    const startNow = async () => {
+      const s0 = steps[0];
+      unlock(); speak(briefing(s0, true));
+      setStarted(true); setI(0); go("intro");
+      if (s0.g.rear) setFacing("environment");
+      if (!readOnly && heightCm && !+d.profile?.heightCm) await save((x) => { x.profile = { ...(x.profile || {}), heightCm }; });
+    };
+    const heightCard = anyCamera && !(+d.profile?.heightCm || +d.growth?.heightCm) && (
+      <div className="pcard">
+        <h3>Your height</h3>
+        <p className="phelp">Used to turn the picture into centimeters.</p>
+        <div className="pchips" style={{ margin: "8px 0" }}>
+          <button type="button" className="pchip" aria-pressed={hUnit === "ft"} onClick={() => setHUnit("ft")}>ft / in</button>
+          <button type="button" className="pchip" aria-pressed={hUnit === "cm"} onClick={() => setHUnit("cm")}>cm</button>
+        </div>
+        {hUnit === "cm"
+          ? <input className="pin" inputMode="numeric" placeholder="cm" value={hIn.cm} onChange={(e) => setH({ ...hIn, cm: e.target.value })} />
+          : <div style={{ display: "flex", gap: 8 }}>
+              <input className="pin" inputMode="numeric" placeholder="ft" value={hIn.ft} onChange={(e) => setH({ ...hIn, ft: e.target.value })} />
+              <input className="pin" inputMode="numeric" placeholder="in" value={hIn.inch} onChange={(e) => setH({ ...hIn, inch: e.target.value })} />
+            </div>}
+      </div>
+    );
+    /* Simple flow: one screen with the sound check and the rules, then go. */
+    if (secMode) return (
+      <>
+        <p><Link className="plink" href={`${href("/me/tests")}${href("/me/tests").includes("?") ? "&" : "?"}pick=1`}>← Back</Link></p>
+        <p className="eyebrow">{secMode}</p>
+        <h1 className="phello">Before you start</h1>
+        <div className="pcard">
+          <button type="button" className="btn btn-ghostd" onClick={() => { unlock(); speak("Hi! I'm your coach for the tests today. If you can hear me, you're all set."); }}>🔊 Test the sound</button>
+          <p className="phelp" style={{ marginTop: 8 }}>Turn your volume up. The voice tells you what to do on every test.</p>
+          <ul className="secrules">
+            {(SEC_RULES[secMode] || []).map((r) => <li key={r}>{r}</li>)}
+            <li>Prop your phone up so the camera sees you. Only the results and one photo per test are saved.</li>
+          </ul>
+        </div>
+        {heightCard}
+        {readOnly && <p className="pwarn">Read-only: you&apos;re viewing a real player&apos;s app. Results won&apos;t be saved.</p>}
+        <button className="btn btn-ball bigbtn" disabled={!hOk || !steps.length} onClick={startNow}>I&apos;m ready</button>
+        {!hOk && <p className="phelp" style={{ marginTop: 6 }}>Enter your height to start.</p>}
+      </>
+    );
     return (
       <>
         <p><Link className="plink" href={href("/me/tests")}>← Back to tests</Link></p>
@@ -258,22 +318,7 @@ export default function GuidedTests() {
             <li>If anything hurts, stop and tap &quot;It hurts&quot;.</li>
           </ul>
         </div>
-        {anyCamera && !(+d.profile?.heightCm || +d.growth?.heightCm) && (
-          <div className="pcard">
-            <h3>Your height</h3>
-            <p className="phelp">Used to turn the picture into centimeters.</p>
-            <div className="pchips" style={{ margin: "8px 0" }}>
-              <button type="button" className="pchip" aria-pressed={hUnit === "ft"} onClick={() => setHUnit("ft")}>ft / in</button>
-              <button type="button" className="pchip" aria-pressed={hUnit === "cm"} onClick={() => setHUnit("cm")}>cm</button>
-            </div>
-            {hUnit === "cm"
-              ? <input className="pin" inputMode="numeric" placeholder="cm" value={hIn.cm} onChange={(e) => setH({ ...hIn, cm: e.target.value })} />
-              : <div style={{ display: "flex", gap: 8 }}>
-                  <input className="pin" inputMode="numeric" placeholder="ft" value={hIn.ft} onChange={(e) => setH({ ...hIn, ft: e.target.value })} />
-                  <input className="pin" inputMode="numeric" placeholder="in" value={hIn.inch} onChange={(e) => setH({ ...hIn, inch: e.target.value })} />
-                </div>}
-          </div>
-        )}
+        {heightCard}
         {SECS.map((sec) => {
           const gs = GUIDED.filter((g) => g.sec === sec);
           const all = gs.every((g) => pick[g.id]);
@@ -292,14 +337,29 @@ export default function GuidedTests() {
         })}
         {readOnly && <p className="pwarn">Read-only: you&apos;re viewing a real player&apos;s app. Results won&apos;t be saved.</p>}
         <button className="btn btn-ball" style={{ width: "100%" }} disabled={!hOk || !steps.length}
-          onClick={async () => {
-            const s0 = steps[0];
-            unlock(); speak(briefing(s0, true));
-            setStarted(true); setI(0); go("intro");
-            if (s0.g.rear) setFacing("environment");
-            if (!readOnly && heightCm && !+d.profile?.heightCm) await save((x) => { x.profile = { ...(x.profile || {}), heightCm }; });
-          }}>Start · {steps.length} step{steps.length === 1 ? "" : "s"}</button>
+          onClick={startNow}>Start · {steps.length} step{steps.length === 1 ? "" : "s"}</button>
         {!hOk && <p className="phelp" style={{ marginTop: 6 }}>Enter your height to start.</p>}
+      </>
+    );
+  }
+
+  if (phase === "done" && secMode) {
+    const guidedFills = new Set(GUIDED.flatMap((g) => g.fills));
+    const byHandLeft = (TESTS.find((g) => g.sec === secMode)?.tests || [])
+      .filter((t) => !guidedFills.has(t.id) || handLater.length > 0 && GUIDED.some((g) => handLater.includes(g.name) && g.fills.includes(t.id)))
+      .filter((t) => d.baseline?.results?.[t.id] == null && !d.baseline?.skipped?.[t.id]);
+    const testsHref = href("/me/tests"), sep = testsHref.includes("?") ? "&" : "?";
+    return (
+      <>
+        <div className="donebig">✓</div>
+        <h1 className="phello" style={{ textAlign: "center" }}>{secMode} done!</h1>
+        <p className="pmuted" style={{ textAlign: "center", marginBottom: 14 }}>Your results are saved. Sébastien sees every result and photo.</p>
+        {byHandLeft.length > 0 && (
+          <div className="pcard"><p><b>{byHandLeft.length === 1 ? "One more" : `${byHandLeft.length} more`} to enter by hand:</b> {byHandLeft.map((t) => t.name).join(", ")}.</p>
+            <Link className="btn btn-ghostd" style={{ marginTop: 10 }} href={`${testsHref}${sep}hand=${encodeURIComponent(secMode)}`}>Enter {byHandLeft.length === 1 ? "it" : "them"} now</Link></div>
+        )}
+        <Link className="btn btn-ball bigbtn" href={`${testsHref}${sep}pick=1`}>Next test</Link>
+        <p style={{ textAlign: "center", marginTop: 14 }}><Link className="plink" href={testsHref}>Take a break, finish later</Link></p>
       </>
     );
   }
@@ -338,12 +398,12 @@ export default function GuidedTests() {
           {g.video ? <video className="camdemo" src={g.video} autoPlay loop muted playsInline poster={g.img} />
             : g.img ? <img className="camdemo" src={g.img} alt={`${g.name}: how to do it`} /> : null}
           <h2 style={{ marginTop: 10 }}>{stepName(s)}</h2>
-          {g.measures && <p className="pmuted">{g.measures}</p>}
+          {g.measures && !secMode && <p className="pmuted">{g.measures}</p>}
           <p className="eyebrow" style={{ marginTop: 14 }}>How to do it</p>
           <p style={{ fontSize: 17 }}>{g.doIt}</p>
           <p className="eyebrow" style={{ marginTop: 14 }}>Phone · {VIEW[g.view]}</p>
           <p>{g.place}</p>
-          {g.note && <p className="phelp" style={{ marginTop: 8 }}>{g.note}</p>}
+          {g.note && !secMode && <p className="phelp" style={{ marginTop: 8 }}>{g.note}</p>}
           {g.input === "kg" && (
             <div style={{ marginTop: 12 }}>
               <span className="plabel">Weight you&apos;re using</span>
