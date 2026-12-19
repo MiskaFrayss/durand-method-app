@@ -43,6 +43,10 @@ export default function Tests() {
     const r = { ...results, [id]: { ...results[id], [side]: v === "" ? "" : +v } };
     setResults(r); persist(r, skipped);
   };
+  const skipWith = (id: string, reason: string) => {
+    const s = { ...skipped, [id]: true }; setSkipped(s); persist(results, s);
+    save((x) => { x.baseline = { ...(x.baseline || {}), skipReason: { ...(x.baseline?.skipReason || {}), [id]: reason } }; });
+  };
   const toggleSkip = (id: string) => {
     const s = { ...skipped, [id]: !skipped[id] }; if (!s[id]) delete s[id];
     setSkipped(s); persist(results, s);
@@ -110,10 +114,18 @@ export default function Tests() {
         <div className="secpick">
           {left.map((g) => {
             const n = g.tests.filter((t0) => !isDone({ ...t0, sec: g.sec })).length;
+            const todayStr = new Date().toLocaleDateString("en-CA");
+            const cardioToday = g.sec === "Cardio" && g.tests.some((t0) => b.doneOn?.[t0.id] === todayStr);
+            if (cardioToday) return (
+              <div key={g.sec} className="secbtn" style={{ opacity: 0.6 }}>
+                <img src={`/tests/${IMG[g.sec]}.jpg`} alt="" />
+                <span><b>{g.sec}</b><small>You did one cardio test today. Do the other one tomorrow.</small></span><span />
+              </div>
+            );
             return (
               <Link key={g.sec} className="secbtn" href={withQ("/me/tests/camera", `sec=${encodeURIComponent(g.sec)}`)}>
                 <img src={`/tests/${IMG[g.sec]}.jpg`} alt="" />
-                <span><b>{g.sec}</b><small>{n} test{n > 1 ? "s" : ""} · about {MIN[g.sec]} min</small></span>
+                <span><b>{g.sec}</b><small>{g.sec === "Cardio" ? (n > 1 ? "1 test today, 1 another day" : "1 test") : `${n} test${n > 1 ? "s" : ""}`} · about {MIN[g.sec]} min</small></span>
                 <span className="go" aria-hidden="true">›</span>
               </Link>
             );
@@ -127,7 +139,7 @@ export default function Tests() {
     return (
       <>
         <h1 className="phello">{left.length === TESTS.length ? "Let's test you" : left.length ? "Keep going" : "All done"}</h1>
-        <p className="pmuted" style={{ marginBottom: 14 }}>{left.length ? "5 short tests. Do them one at a time, today or over a couple of days." : "Send them to Sébastien and he builds your program."}</p>
+        <p className="pmuted" style={{ marginBottom: 14 }}>{left.length ? "5 short tests. Do them one at a time, over a few days. Keep the two cardio tests for different days: they're hard." : "Send them to Sébastien and he builds your program."}</p>
         <div className="pcard secstat">
           {TESTS.map((g) => <div key={g.sec} className={secDone(g.sec) ? "done" : ""}><span>{g.sec}</span><small>{secDone(g.sec) ? "✓ Done" : "To do"}</small></div>)}
         </div>
@@ -203,7 +215,7 @@ export default function Tests() {
                   <button type="button" className="ptesthead" onClick={() => setOpen(isOpen ? null : t.id)} aria-expanded={isOpen}>
                     <span className="tick">{ok ? "✓" : ""}</span>
                     <span className="tname">{t.name}{t.gym && <small> · gym</small>}{t.court && <small> · court</small>}</span>
-                    <span className="tval">{skipped[t.id] ? "skipped" : results[t.id] ? (b.camera?.[t.id] ? "📷 " : "") + resultShown(t, results[t.id], units) : ""}</span>
+                    <span className="tval">{skipped[t.id] ? `skipped${b.skipReason?.[t.id] ? ": " + String(b.skipReason[t.id]).toLowerCase() : ""}` : results[t.id] ? (b.camera?.[t.id] ? "📷 " : "") + resultShown(t, results[t.id], units) : ""}</span>
                   </button>
                   {isOpen && (
                     <div className="ptestbody">
@@ -219,9 +231,10 @@ export default function Tests() {
                           <div><span className="plabel">Left</span>{t.type === "score" ? scoreRow(t, "L") : numIn(t, "L")}</div>
                         </div>
                       ) : t.type === "score" ? scoreRow(t, "x") : <div style={{ maxWidth: 200 }}>{numIn(t, "x")}</div>)}
-                      <button type="button" className="plink" onClick={() => toggleSkip(t.id)} disabled={readOnly}>
-                        {skipped[t.id] ? "Undo: I'll do this one" : "I can't do this one"}
-                      </button>
+                      {skipped[t.id]
+                        ? <button type="button" className="plink" onClick={() => toggleSkip(t.id)} disabled={readOnly}>Undo: I&apos;ll do this one</button>
+                        : <div className="pchips" style={{ marginTop: 8 }}><span className="phelp" style={{ alignSelf: "center" }}>Skip it:</span>
+                            {["Injured or it hurts", "No equipment", "No court"].map((r) => <button key={r} type="button" className="pchip" disabled={readOnly} onClick={() => skipWith(t.id, r)}>{r}</button>)}</div>}
                     </div>
                   )}
                 </div>

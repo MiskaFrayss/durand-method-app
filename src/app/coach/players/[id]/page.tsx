@@ -200,6 +200,7 @@ function TestsTab({ a, saveData }: { a: Athlete; saveData: (fn: (d: Athlete["dat
       <div className="grid cols-2" style={{ marginTop: 14 }}>
         {TESTS.map((g) => {
           const rows = g.tests.map((t0) => ({ ...t0, sec: g.sec })).filter((t) => R[t.id] != null);
+          const skippedRows = g.tests.filter((t0) => b.skipped?.[t0.id] && R[t0.id] == null);
           return (
             <div className="card" key={g.sec}>
               <h3 style={{ marginBottom: 8 }}>{g.sec}</h3>
@@ -212,6 +213,7 @@ function TestsTab({ a, saveData }: { a: Athlete; saveData: (fn: (d: Athlete["dat
                   </div>
                 );
               })}</div> : <p className="muted">No results yet.</p>}
+              {skippedRows.map((t) => <p key={t.id} className="muted" style={{ fontSize: 13, marginTop: 4 }}>Skipped: {t.name}{b.skipReason?.[t.id] ? ` (${String(b.skipReason[t.id]).toLowerCase()})` : ""}</p>)}
             </div>
           );
         })}

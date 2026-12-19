@@ -28,7 +28,7 @@ const SEC_RULES: Record<string, string[]> = {
   Balance: ["In socks, with space around you.", "3 tries per side. We keep your best."],
   Power: ["Warm up first: run 5 min, jump rope 2 min, a few jumps.", "No gym? Skip the machine tests."],
   Speed: ["On a tennis court, warmed up.", "3 tries. We keep your best."],
-  Cardio: ["Court or treadmill: do the one you can."],
+  Cardio: ["One cardio test a day: they're hard. Court or treadmill, do the one you can.", "Warm up first: 5 min easy jog."],
 };
 const VIEW: Record<GuidedTest["view"], string> = { side: "side view", front: "front view", back: "from behind", court: "on court", none: "no camera" };
 
@@ -77,6 +77,7 @@ export default function GuidedTests() {
       const inSec = GUIDED.filter((g) => g.sec === sec);
       const todo = inSec.filter((g) => !gDone(g));
       ids = (todo.length ? todo : inSec).map((g) => g.id);
+      if (sec === "Cardio") ids = ids.slice(0, 1); // never both cardio tests on the same day
       setSecMode(sec); // eslint-disable-line react-hooks/set-state-in-effect
     } else ids = only ? only.split(",") : GUIDED.filter((g) => g.sec === "Mobility").map((g) => g.id);
     setPick(Object.fromEntries(ids.map((id) => [id, true])));
@@ -239,6 +240,7 @@ export default function GuidedTests() {
           continue;
         }
         x.baseline.results[id] = { ...(x.baseline.results[id] || {}), [s.side]: o!.score ?? o!.value };
+        x.baseline.doneOn = { ...(x.baseline.doneOn || {}), [id]: new Date().toLocaleDateString("en-CA") };
         x.baseline.camera[id] = { ...(x.baseline.camera[id] || {}), [s.side]:
           { value: o!.value, unit: o!.unit, score: o!.score, summary: o!.summary, issues: o!.issues, extra: o!.extra || null, img: photo, at } };
         if (x.baseline.skipped?.[id]) delete x.baseline.skipped[id];
@@ -267,11 +269,34 @@ export default function GuidedTests() {
         if (x.baseline.skipped?.[id]) delete x.baseline.skipped[id];
       }
       x.baseline.byHandAt = at;
+      for (const id of Object.keys(vals)) x.baseline.doneOn = { ...(x.baseline.doneOn || {}), [id]: new Date().toLocaleDateString("en-CA") };
     });
     addLog({ k: i, name: stepName(s), text: Object.entries(vals).map(([id, v]) => { const t = testById(id)!; return t.type === "score" ? t.scale![v] : `${toShown(t, v, units)} ${unitLabel(t, units).split(" (")[0]}`; }).join(" · ") + " (by hand)" });
     setHand({}); stopAll(); next();
   };
   const stopAll = () => { eng.current.engine = null; setAction(null); };
+  /* Skip a test (injured, no equipment, no court). Sébastien sees the reason and plans around it. */
+  const [skipAsk, setSkipAsk] = useState(false);
+  const skipTest = async (reason: string) => {
+    const s = steps[i];
+    if (!readOnly && s.g.fills.length) await save((x) => {
+      x.baseline = { status: "in-progress", results: {}, skipped: {}, ...x.baseline };
+      if (x.baseline.status === "not-started") x.baseline.status = "in-progress";
+      x.baseline.skipped = { ...(x.baseline.skipped || {}) }; x.baseline.skipReason = { ...(x.baseline.skipReason || {}) };
+      for (const id of s.g.fills) { x.baseline.skipped[id] = true; x.baseline.skipReason[id] = reason; }
+    });
+    addLog({ k: i, name: stepName(s), text: `Skipped: ${reason.toLowerCase()}` });
+    setSkipAsk(false); setHand({}); stopAll(); next();
+  };
+  const skipBox = skipAsk ? (
+    <div className="pcard" style={{ marginTop: 10 }}>
+      <p><b>Skip this test?</b> Why?</p>
+      <div className="pchips" style={{ marginTop: 8 }}>
+        {["Injured or it hurts", "No equipment", "No court", "Other reason"].map((r) => <button key={r} type="button" className="pchip" onClick={() => skipTest(r)}>{r}</button>)}
+      </div>
+      <button className="plink" style={{ marginTop: 8 }} onClick={() => setSkipAsk(false)}>← Don&apos;t skip</button>
+    </div>
+  ) : null;
 
   const byHand = () => {
     const s = steps[i]; setHandLater((h) => [...new Set([...h, s.g.name])]);
@@ -409,7 +434,18 @@ export default function GuidedTests() {
     return (
       <>
         <div className="donebig">✓</div>
-        <h1 className="phello" style={{ textAlign: "center" }}>{secMode} done!</h1>
+        {(() => {
+          // Only one cardio test a day. If today's was skipped (no court, no treadmill), offer the other one now.
+          const cardio = GUIDED.filter((g) => g.sec === "Cardio");
+          const didToday = log.some((l) => cardio.some((g) => l.name.startsWith(g.name)) && !l.text.startsWith("Skipped"));
+          const other = secMode === "Cardio" ? cardio.find((g) => !gDone(g) && !log.some((l) => l.name.startsWith(g.name))) : undefined;
+          const title = secMode !== "Cardio" ? `${secMode} done!` : didToday ? "Cardio: done for today" : "Cardio";
+          if (!other) return <h1 className="phello" style={{ textAlign: "center" }}>{title}</h1>;
+          return didToday
+            ? <><h1 className="phello" style={{ textAlign: "center" }}>{title}</h1><p className="pmuted" style={{ textAlign: "center", marginBottom: 12 }}>Do the {other.name.toLowerCase()} another day: two cardio tests in one day is too hard.</p></>
+            : <><h1 className="phello" style={{ textAlign: "center" }}>{title}</h1><div className="pcard" style={{ textAlign: "center" }}><p>You skipped that one. Want to do the {other.name.toLowerCase()} instead?</p>
+                <button className="btn btn-ball" style={{ marginTop: 10 }} onClick={() => { setPick({ [other.id]: true }); setLog([]); setStarted(false); setI(0); go("intro"); }}>Do the {other.name.toLowerCase()}</button></div></>;
+        })()}
         <p className="pmuted" style={{ textAlign: "center", marginBottom: 14 }}>Your results are saved. Not happy with one? Tap Redo.</p>
         {log.length > 0 && (
           <div className="pcard">
@@ -456,8 +492,10 @@ export default function GuidedTests() {
   return (
     <>
       <div className="camtop">
-        {i > 0 && (phase === "intro" || phase === "result") && !redoOnly
-          ? <button type="button" className="plink" onClick={() => goTo(i - 1)}>← Previous</button>
+        {(phase === "intro" || phase === "result") && !redoOnly && !manual
+          ? i > 0 ? <button type="button" className="plink" onClick={() => goTo(i - 1)}>← Previous</button>
+            : <button type="button" className="plink" onClick={() => { stopAll(); setStarted(false); }}>← Back</button>
+          : redoOnly && phase === "intro" && !manual ? <button type="button" className="plink" onClick={() => { setRedoOnly(false); go("done"); }}>← Back</button>
           : <span className="phelp">{i + 1} / {steps.length}</span>}
         <b>{stepName(s)}</b>
         {!g.noCamera ? <button type="button" className="plink" onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}>Flip camera</button> : <span />}
@@ -480,7 +518,8 @@ export default function GuidedTests() {
           ); })}
           <button className="btn btn-ball bigbtn" disabled={readOnly || (g.fills.length > 0 && g.fills.every((id) => hand[id] == null || hand[id] === ""))} onClick={saveHand}>Save and continue</button>
           <div className="pnav"><button className="plink" onClick={() => setManual(false)}>← Use the camera instead</button>
-            <button className="plink" onClick={byHand}>Skip for now</button></div>
+            <button className="plink" onClick={() => setSkipAsk(true)}>Skip this test</button></div>
+          {skipBox}
         </div>
       )}
 
@@ -511,6 +550,8 @@ export default function GuidedTests() {
           {needKg && <p className="phelp" style={{ marginTop: 6 }}>Enter the weight first.</p>}
           <div className="pnav"><button className="plink" onClick={() => speak(briefing(s))}>🔊 Hear it again</button>
             <button className="plink" onClick={() => { stopAll(); setManual(true); }}>Enter it by hand</button></div>
+          <p style={{ textAlign: "center", marginTop: 6 }}><button className="plink" onClick={() => setSkipAsk(true)}>Skip this test</button></p>
+          {skipBox}
         </div>
       )}
 

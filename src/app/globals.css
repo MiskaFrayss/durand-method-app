@@ -365,3 +365,4 @@ input[type="range"] { accent-color: var(--ball); width: 100%; }
 .logincard span { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
 .logincard b { font-size: 18px; }
 @media (max-width: 600px) { .logincard { grid-template-columns: 1fr 1fr; } }
+.papp a.btn-ball { color: var(--ball-ink); } .papp a.btn-ghostd { color: var(--line); }
