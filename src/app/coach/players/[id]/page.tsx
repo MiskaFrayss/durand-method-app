@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { useCoach } from "@/components/coachContext";
-import { getAthlete, updateAthlete, listNotes, addNote, testLogin, type TestLogin } from "@/lib/data";
+import { getAthlete, updateAthlete, listNotes, addNote, testLogin, sendPasswordReset, setTempPassword, type TestLogin } from "@/lib/data";
 import {
   PLANS, planLabel, fullName, initials, athleteAlerts, lastActivity, ago, daysBetween, today,
   type Athlete, type Note, type Plan,
@@ -375,6 +375,8 @@ function LoginCard({ a }: { a: Athlete }) {
   const [l, setL] = useState<TestLogin | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [temp, setTemp] = useState(""), [note, setNote] = useState("");
+  const suggestTemp = () => ["Court", "Rally", "Serve", "Volley", "Match"][Math.floor(Math.random() * 5)] + "-" + (1000 + Math.floor(Math.random() * 9000));
   useEffect(() => {
     if (!a.is_test) return;
     testLogin(a.id).then(setL).catch((e) => setErr((e as Error).message));
@@ -393,7 +395,29 @@ function LoginCard({ a }: { a: Athlete }) {
         <>
           <div><span className="muted">Login</span><b>{a.email || "No login yet"}</b></div>
           <div><span className="muted">Password</span><b>Private</b></div>
-          <p className="muted" style={{ fontSize: 13, gridColumn: "1 / -1" }}>Real players choose their own password. They reset it with &quot;Forgot password?&quot; on the sign-in page.</p>
+          <span />
+          <p className="muted" style={{ fontSize: 13, gridColumn: "1 / -1" }}>Only the player knows their password. To help them get back in:</p>
+          <div className="pwhelp">
+            <button className="btn btn-ghost btn-sm" disabled={!a.email || busy || !a.user_id} onClick={async () => {
+              setBusy(true); setNote("");
+              try { await sendPasswordReset(a.email!); setNote(`Reset email sent to ${a.email}.`); } catch (e) { setNote((e as Error).message); }
+              setBusy(false);
+            }}>Send password reset email</button>
+            {!temp
+              ? <button className="btn btn-ghost btn-sm" disabled={!a.user_id} onClick={() => { setTemp(suggestTemp()); setNote(""); }}>Set a temporary password</button>
+              : <span className="pwtemp">
+                  <input className="input" value={temp} onChange={(e) => setTemp(e.target.value)} aria-label="Temporary password" style={{ maxWidth: 170 }} />
+                  <button className="btn btn-ball btn-sm" disabled={busy || temp.length < 8} onClick={async () => {
+                    setBusy(true);
+                    try { await setTempPassword(a.id, temp); setNote(`Temporary password set: ${temp}. Give it to the player; they'll choose their own the next time they sign in.`); setTemp(""); }
+                    catch (e) { setNote((e as Error).message); }
+                    setBusy(false);
+                  }}>Save</button>
+                  <button className="btn btn-ghost btn-sm" onClick={() => setTemp("")}>Cancel</button>
+                </span>}
+          </div>
+          {!a.user_id && <p className="muted" style={{ fontSize: 13, gridColumn: "1 / -1" }}>This player hasn&apos;t created a login yet.</p>}
+          {note && <p className="pok" style={{ fontSize: 14, gridColumn: "1 / -1" }}>{note}</p>}
         </>
       )}
     </div>

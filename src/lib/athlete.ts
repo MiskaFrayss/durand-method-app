@@ -4,7 +4,7 @@ import { readinessInfo } from "./readiness";
 export type Role = "admin" | "coach" | "player" | "parent";
 export type Plan = "baseline" | "rally" | "match_play" | "tour";
 
-export interface Profile { id: string; email: string; full_name: string | null; role: Role }
+export interface Profile { id: string; email: string; full_name: string | null; role: Role; must_change_pw?: boolean }
 
 /* The athlete file keeps the V1 shape, so every field is optional. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

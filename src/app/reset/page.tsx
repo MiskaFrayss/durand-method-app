@@ -14,7 +14,8 @@ export default function Reset() {
     e.preventDefault();
     if (!supabase) return;
     setBusy(true);
-    const { error } = await supabase.auth.updateUser({ password: pw });
+    const { data: u, error } = await supabase.auth.updateUser({ password: pw });
+    if (!error && u.user) await supabase.from("profiles").update({ must_change_pw: false }).eq("id", u.user.id);
     setBusy(false);
     if (error) setMsg({ ok: false, text: error.message });
     else { setMsg({ ok: true, text: "Password updated. Taking you in…" }); setTimeout(() => router.replace("/"), 1200); }

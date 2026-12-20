@@ -104,6 +104,17 @@ export async function newTestPlayer(first: string, last: string, plan: string): 
   return need(await supabase.rpc("admin_new_test_player", { p_first: first, p_last: last, p_plan: plan })) as TestLogin & { id: string };
 }
 
+/* ---------- password help for real players (passwords are never shown) ---------- */
+export async function sendPasswordReset(email: string) {
+  if (!supabase) return;
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset` });
+  if (error) throw error;
+}
+export async function setTempPassword(athleteId: string, password: string) {
+  if (!supabase) return;
+  need(await supabase.rpc("admin_temp_password", { p_athlete: athleteId, p_password: password }));
+}
+
 /* ---------- notes ---------- */
 export async function listNotes(athleteId: string): Promise<Note[]> {
   if (!supabase) return clone(demoNotes.filter((n) => n.athlete_id === athleteId));
