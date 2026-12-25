@@ -207,15 +207,22 @@ export const CAM_TESTS: CamTest[] = [
     doIt: "Lunge and touch the wall with your knee, heel down. Slide the foot back a little at a time until you can just touch. Hold the best one.",
     switchSides: "Now the other foot in front. Turn around so that leg faces the phone.",
     need: (s) => { const i = sideIdx(s as "R" | "L"); return [i.kn, i.an, i.he, i.ft]; },
+    // Heel check against the player's own flat-foot position (the heel point naturally sits above the toe point,
+    // and a low or tilted phone changes that), so only a real lift counts.
+    calib: { sec: 1.5, say: "Get in your lunge, front heel flat on the floor, and hold still.", take: (f, s) => {
+      const i = sideIdx(s as "R" | "L"), p = f.p, shin = dist(p[i.kn], p[i.an]);
+      return shin > 0 ? { heel: (p[i.ft].y - p[i.he].y) / shin } : null;
+    } },
     read: (f, s, c) => {
       const i = sideIdx(s as "R" | "L"), p = f.p, issues: string[] = [];
       const shin = dist(p[i.kn], p[i.an]), cmpx = (SHIN * c.heightCm) / shin;
-      if (Math.abs(tilt(p[i.ft], p[i.he])) > 14 && p[i.he].y < p[i.ft].y) issues.push("Keep your heel down");
+      const heelUp = (p[i.ft].y - p[i.he].y) / shin - (c.cal.heel ?? 99);
+      if (p[i.he].v > 0.5 && heelUp > 0.09) issues.push("Keep your heel down");
       const cm = Math.abs(p[i.kn].x - p[i.ft].x) * cmpx;
       return { v: cm, issues, extra: { deg: fromVertical(p[i.an], p[i.kn]) } };
     },
     finish: (rec, s) => {
-      const v = bestHeld(rec, 1.5, "high", (r) => !r.issues.length);
+      const v = bestHeld(rec, 1.5, "high", (r) => !r.issues.length) ?? bestHeld(rec, 1.5, "high");
       if (v == null) return [];
       const deg = median(rec.filter((x) => x.r.v != null && Math.abs(x.r.v - v) < 0.6).map((x) => x.r.extra!.deg as number));
       return [{ id: "dorsi", side: s, value: Math.round(v * 2) / 2, unit: "cm", score: null, issues: [], extra: { shinAngle: r0(deg) },
