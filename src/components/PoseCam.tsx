@@ -51,6 +51,7 @@ export const PoseCam = forwardRef<PoseCamHandle, Props>(function PoseCam({ facin
   const cb = useRef(onFrame); cb.current = onFrame;
   const st = useRef(onStatus); st.current = onStatus;
   const foc = useRef(focus); foc.current = focus;
+  const smooth = useRef<{ x: number; y: number; v: number }[] | null>(null);
   const lns = useRef(lines); lns.current = lines;
   const [err, setErr] = useState("");
   const [run, setRun] = useState(0); // bump to restart the camera
@@ -110,8 +111,15 @@ export const PoseCam = forwardRef<PoseCamHandle, Props>(function PoseCam({ facin
             const res = lm.detectForVideo(v, now);
             const n = res.landmarks?.[0];
             if (n) {
-              frame = { p: n.map((q: { x: number; y: number; visibility?: number }) => ({ x: q.x * W, y: q.y * H, v: q.visibility ?? 1 })),
-                w: res.worldLandmarks?.[0] ?? null, width: W, height: H };
+              // Light smoothing between frames: steadier angles, so holds are recognised faster.
+              const prev = smooth.current;
+              const pts = n.map((q: { x: number; y: number; visibility?: number }, k: number) => {
+                const x = q.x * W, y = q.y * H, v = q.visibility ?? 1, o = prev?.[k];
+                if (!o || Math.hypot(x - o.x, y - o.y) > W * 0.08) return { x, y, v }; // big jump = real movement, no lag
+                return { x: o.x * 0.45 + x * 0.55, y: o.y * 0.45 + y * 0.55, v: o.v * 0.3 + v * 0.7 };
+              });
+              smooth.current = pts;
+              frame = { p: pts, w: res.worldLandmarks?.[0] ?? null, width: W, height: H };
               const f = new Set(foc.current || []);
               ctx.lineWidth = Math.max(3, W / 250); ctx.lineCap = "round";
               for (const [a, b] of BONES) {

@@ -67,10 +67,25 @@ const briefing = (s: Step, first = false) => [
   `How to do it: ${s.g.doIt}`,
   "Tap Start the test when you're ready.",
 ].filter(Boolean).join(" ");
+/* Is the body visible enough to measure? Side views only need the side facing the phone (the far arm and leg are
+   hidden behind the body), and the tracker's confidence is often low on points it still places well. */
+const PAIRS: [number, number][] = [[7, 8], [11, 12], [13, 14], [15, 16], [19, 20], [23, 24], [25, 26], [27, 28], [29, 30], [31, 32]];
+function bodyVisible(f: Frame | null, need: number[], view: GuidedTest["view"]) {
+  if (!f) return false;
+  const ok = (k: number) => f.p[k].v > 0.3 && f.p[k].x > -0.02 * f.width && f.p[k].x < 1.02 * f.width && f.p[k].y > -0.02 * f.height && f.p[k].y < 1.02 * f.height;
+  const rest = new Set(need);
+  if (view === "side") for (const [l, r] of PAIRS) if (rest.has(l) || rest.has(r)) {
+    rest.delete(l); rest.delete(r);
+    if (!ok(l) && !ok(r)) return false;
+  }
+  return [...rest].every(ok);
+}
+/* Tests where a phone camera's angle isn't reliable: it coaches, takes the photo, suggests a rating, and the player picks. */
+const RATE = new Set(["hipint", "hipext"]);
 /** What's missing from the picture, in words. */
 function framingTip(f: Frame | null, need: number[], view: GuidedTest["view"]) {
   if (!f) return "I can't see you yet. Step in front of the phone.";
-  const miss = (ids: number[]) => ids.some((k) => need.includes(k) && f.p[k].v <= 0.5);
+  const miss = (ids: number[]) => ids.some((k) => need.includes(k) && f.p[k].v <= 0.3) && !ids.some((k) => need.includes(k) && f.p[k].v > 0.3 && view === "side");
   if (miss([27, 28, 29, 30, 31, 32])) return "I can't see your feet. Step back, or tilt the phone down a little.";
   if (miss([0, 7, 8])) return "I can't see your head. Step back, or tilt the phone up a little.";
   if (miss([15, 16, 19, 20])) return "I can't see your hands. Keep them in the picture.";
@@ -131,10 +146,13 @@ export default function GuidedTests() {
   const [kgUnit, setKgUnit] = useState<"kg" | "lb">(us ? "lb" : "kg");
   const [line, setLine] = useState<Pt[]>([]);
   const [action, setAction] = useState<Engine["action"] | null>(null);
+  /* Set when the camera couldn't read the test: the result screen shows the photo of what it saw. */
+  const [lost, setLost] = useState<string | null>(null);
+  const [hand, setHand] = useState<Record<string, string>>({});
 
   const cam = useRef<PoseCamHandle>(null);
   const eng = useRef({ phase: "intro" as Phase, t0: 0, cal: [] as Frame[], calOut: {} as Record<string, number>, seen: 0, lastUi: 0, lastSay: 0,
-    engine: null as Engine | null, snap: null as string | null, countFrom: -1, lastCount: -1, handSince: -1 });
+    engine: null as Engine | null, snap: null as string | null, countFrom: -1, lastCount: -1, handSince: -1, lostSince: -1 });
   const step = steps[i];
 
   const go = useCallback((p: Phase) => { eng.current.phase = p; eng.current.t0 = performance.now() / 1000; setPhase(p); }, []);
@@ -150,8 +168,8 @@ export default function GuidedTests() {
 
   /* ---------- per step ---------- */
   const startStep = useCallback((auto: boolean) => {
-    const e = eng.current; e.cal = []; e.calOut = {}; e.seen = 0; e.snap = null; e.engine = null;
-    setOutcomes([]); setPhoto(null); setPaused(false); setNextIn(0); setAction(null);
+    const e = eng.current; e.cal = []; e.calOut = {}; e.seen = 0; e.snap = null; e.engine = null; e.lostSince = -1;
+    setOutcomes([]); setPhoto(null); setPaused(false); setNextIn(0); setAction(null); setLost(null);
     const s = steps[i]; if (!s) return;
     if (s.g.noCamera) { speak(`${stepName(s)}. ${s.g.doIt}`); startMeasure(s); return; }
     go("find");
@@ -167,7 +185,14 @@ export default function GuidedTests() {
     const label = (x: Outcome) => { const td = testById(x.id); return x.score != null && td?.scale ? `: ${td.scale[x.score]}` : ""; };
     void nx;
     const gd = steps[i] ? guideOf(steps[i].g) : undefined;
-    if (gd) {
+    if (!o.length && steps[i] && !steps[i].g.noCamera) {
+      setLost((x) => x || "I couldn't get a clean reading.");
+      speak("I couldn't read that one, so I took a picture so you can see what I see. Redo it, or enter your result by hand.");
+    } else if (steps[i] && RATE.has(steps[i].g.id) && o[0]) {
+      const td = testById(o[0].id);
+      speak(`I estimate about ${o[0].value} degrees, but a phone camera can't measure this angle exactly. Look at the picture and pick the closest: ${td?.scale?.slice(1).join(", ")}.`);
+      setHand({ [o[0].id]: String(o[0].score ?? "") });
+    } else if (gd) {
       const v = o[0]?.value, form = o[0]?.issues?.length ? `Watch out: ${o[0].issues.join(". ")}. ` : "Good form. ";
       speak(v != null
         ? `${form}I see somewhere between ${UNITS === "imperial" ? `${Math.round(gd.lo(v) / 2.54)} and ${Math.round(gd.hi(v) / 2.54)} inches` : `${Math.round(gd.lo(v))} and ${Math.round(gd.hi(v))} centimeters`}, but I can't measure this one exactly. ${gd.say}`
@@ -182,7 +207,7 @@ export default function GuidedTests() {
     const e = eng.current, s = steps[i]; if (!s) return;
     const el = t - e.t0;
     const need = s.g.need(s.side);
-    const visible = !!s.g.noCamera || (!!f && need.every((k) => f.p[k].v > 0.5));
+    const visible = !!s.g.noCamera || bodyVisible(f, need, s.g.view);
     const ui = (x: typeof live) => { if (t - e.lastUi < 0.1) return; e.lastUi = t; setLive(x); };
     const say = (m: string) => { if (t - e.lastSay > 5) { e.lastSay = t; speak(m); } };
 
@@ -204,7 +229,10 @@ export default function GuidedTests() {
       if (visible && f) { e.seen += 1; ui({ msg: "I can see you…" }); if (e.seen > 20) {
         if (s.g.calib) { speak(`Good, I can see you. ${s.g.calib.say}`); go("calib"); } else { speak("Good, I can see you. Go!"); startMeasure(s); }
       } }
-      else { e.seen = 0; const tip = framingTip(f, need, s.g.view); ui({ msg: tip }); say(tip); }
+      else {
+        e.seen = 0; const tip = framingTip(f, need, s.g.view); ui({ msg: tip }); say(tip);
+        if (el > 15) { e.snap = cam.current?.snapshot() ?? null; setLost(tip); finish(); }
+      }
     } else if (e.phase === "calib" && s.g.calib) {
       if (f && visible) e.cal.push(f);
       ui({ msg: s.g.calib.say, left: Math.ceil(s.g.calib.sec - el) });
@@ -216,6 +244,10 @@ export default function GuidedTests() {
         speak("Go."); startMeasure(s);
       }
     } else if (e.phase === "measure" && e.engine) {
+      if (!visible && !s.g.noCamera && s.g.view !== "court") {
+        if (e.lostSince < 0) { e.lostSince = t; e.snap = e.snap ?? null; }
+        if (t - e.lostSince > 7) { const pic = cam.current?.snapshot() ?? null; e.snap = pic; setLost(framingTip(f, need, s.g.view)); e.engine.stop?.(); }
+      } else e.lostSince = -1;
       const r = e.engine.frame(f, visible, t);
       if (r.say && !r.done) speak(r.say);
       if (r.snap && !s.g.noCamera) e.snap = cam.current?.snapshot() ?? e.snap;
@@ -249,7 +281,19 @@ export default function GuidedTests() {
     setRedoOnly(only); setI(k); setLine([]); go("intro");
     const nx = steps[k]; if (nx) { setFacing(nx.g.rear ? "environment" : "user"); speak(briefing(nx)); }
   }, [steps, go]);
-  useEffect(() => { if (auto) { setAuto(false); startStep(true); } }, [auto, startStep]); // eslint-disable-line react-hooks/set-state-in-effect
+  useEffect(() => { if (auto) { setAuto(false); startStep(true); } }, [auto, startStep]);
+  /* Jump to any test of the section from the menu, adding it to this run if it wasn't picked. */
+  const [pendingJump, setPendingJump] = useState<string | null>(null);
+  const jumpTo = (gid: string) => {
+    const k = steps.findIndex((st) => st.g.id === gid);
+    if (k >= 0) { goTo(k); return; }
+    setPick((p) => ({ ...p, [gid]: true })); setPendingJump(gid);
+  };
+  useEffect(() => {
+    if (!pendingJump) return;
+    const k = steps.findIndex((st) => st.g.id === pendingJump);
+    if (k >= 0) { setPendingJump(null); goTo(k); } // eslint-disable-line react-hooks/set-state-in-effect
+  }, [steps, pendingJump, goTo]); // eslint-disable-line react-hooks/set-state-in-effect
 
   const keep = useCallback(async (painful = false) => {
     const s = steps[i];
@@ -284,7 +328,6 @@ export default function GuidedTests() {
   }, [steps, i, outcomes, photo, readOnly, save, next]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Typing a result instead of the camera, for this one test. Values typed in the player's units, stored metric. */
-  const [hand, setHand] = useState<Record<string, string>>({});
   const saveHand = async () => {
     const s = steps[i]; const at = new Date().toISOString();
     const vals: Record<string, number> = {};
@@ -298,10 +341,10 @@ export default function GuidedTests() {
       x.baseline.results = x.baseline.results || {};
       for (const [id, v] of Object.entries(vals)) {
         x.baseline.results[id] = { ...(x.baseline.results[id] || {}), [s.side]: v };
-        if (guideOf(s.g) && photo && phase === "result") {
+        if ((guideOf(s.g) || RATE.has(s.g.id)) && photo && phase === "result") {
           // measured by the player; keep the camera's photo and form check for Sébastien
           x.baseline.camera = { ...(x.baseline.camera || {}) };
-          x.baseline.camera[id] = { ...(x.baseline.camera[id] || {}), [s.side]: { value: v, unit: "cm", summary: "Measured by the player (camera checked the form)",
+          x.baseline.camera[id] = { ...(x.baseline.camera[id] || {}), [s.side]: { value: v, unit: "cm", summary: RATE.has(s.g.id) ? `Picked by the player from the photo (camera estimate ${outcomes[0]?.value ?? "?"}°)` : "Measured by the player (camera checked the form)",
             faults: outcomes[0]?.issues || [], photo, at } };
         } else if (x.baseline.camera?.[id]?.[s.side]) delete x.baseline.camera[id][s.side];
         if (x.baseline.skipped?.[id]) delete x.baseline.skipped[id];
@@ -533,6 +576,25 @@ export default function GuidedTests() {
 
   const s = step!;
   const g = s.g;
+  /* The test menu: every test of the section, what's done (with the result) and what's left. Tap one to do it or retake it. */
+  const menuTests = GUIDED.filter((x) => (secMode ? x.sec === secMode : steps.some((st) => st.g.id === x.id)));
+  const resOf = (x: GuidedTest) => x.fills.map((id) => { const t = testById(id); const r = d.baseline?.results?.[id];
+    return t && r ? resultShown(t, r, units) : d.baseline?.skipped?.[id] ? "skipped" : ""; }).filter(Boolean).join(" · ");
+  const testMenu = (
+    <div className="pcard steplist">
+      <div className="sechead"><p className="eyebrow">{secMode ? `${secMode} tests` : "All tests"} · {menuTests.filter(gDone).length} of {menuTests.length} done</p>
+        <button type="button" className="plink" onClick={() => setShowList(false)}>Close</button></div>
+      {menuTests.map((x) => {
+        const isNow = x.id === g.id, done = gDone(x);
+        return (
+          <button key={x.id} type="button" className={isNow ? "on" : ""} onClick={() => { setShowList(false); jumpTo(x.id); }}>
+            <span>{done ? "✓ " : "○ "}{x.name}</span>
+            <small>{isNow ? "Now" : done ? `${resOf(x) || "done"} · Retake` : "To do · Start"}</small>
+          </button>
+        );
+      })}
+    </div>
+  );
   const needKg = g.input === "kg" && !(+(kg[g.id] || 0) > 0);
   const needLine = !!g.tapLine && line.length < 2;
   const showCam = !g.noCamera && !manual && phase !== "result"; // on during the instructions and the test; the result shows the photo
@@ -546,25 +608,11 @@ export default function GuidedTests() {
             : <button type="button" className="plink" onClick={() => { stopAll(); setStarted(false); }}>← Back</button>
           : redoOnly && phase === "intro" && !manual ? <button type="button" className="plink" onClick={() => { setRedoOnly(false); go("done"); }}>← Back</button>
           : <span className="phelp">{i + 1} / {steps.length}</span>}
-        <button type="button" className="steppick" onClick={() => setShowList(!showList)} aria-expanded={showList}>{stepName(s)} <span aria-hidden="true">▾</span></button>
+        <button type="button" className="steppick" onClick={() => setShowList(!showList)} aria-expanded={showList}>☰ {stepName(s)} <span aria-hidden="true">▾</span></button>
         {!g.noCamera ? <button type="button" className="plink" onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}>Flip camera</button> : <span />}
       </div>
 
-      {showList && (
-        <div className="pcard steplist">
-          <p className="eyebrow">Go to any test</p>
-          {steps.map((st, k) => {
-            const saved = st.g.fills.map((id) => d.baseline?.results?.[id]?.[st.side]).filter((v) => v != null);
-            const lg = log.find((l) => l.k === k);
-            return (
-              <button key={k} type="button" className={k === i ? "on" : ""} onClick={() => { setShowList(false); goTo(k); }}>
-                <span>{stepName(st)}</span>
-                <small>{k === i ? "Now" : lg ? (lg.text.startsWith("Skipped") ? "Skipped" : "✓ Done · redo") : saved.length ? "✓ Done · redo" : "To do"}</small>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {showList && testMenu}
 
       {manual && (
         <div className="pcard">
@@ -638,6 +686,19 @@ export default function GuidedTests() {
         </div>
       )}
 
+      {(phase === "find" || phase === "calib" || phase === "measure") && !manual && !g.noCamera && (
+        <div className="pcard camguide">
+          {g.img && <img src={g.img} alt={`${g.name}: how to do it`} />}
+          <div>
+            <p className="eyebrow">{stepName(s)}</p>
+            <p>{ut(g.doIt)}</p>
+          </div>
+        </div>
+      )}
+      {(phase === "find" || phase === "calib" || phase === "measure" || phase === "result") && !manual && (
+        <button type="button" className="btn btn-ghostd anytest" onClick={() => setShowList(true)}>☰ Go to any test</button>
+      )}
+
       {g.noCamera && phase === "measure" && (
         <div className="pcard camvoice">
           <div className="cambig" style={{ marginTop: 0 }}>{live.big}<small> {live.unit}</small></div>
@@ -687,7 +748,30 @@ export default function GuidedTests() {
         );
       })()}
 
-      {phase === "result" && !manual && !guideOf(g) && (
+      {phase === "result" && !manual && RATE.has(g.id) && outcomes[0] && (() => {
+        const o0 = outcomes[0], td = testById(o0.id)!;
+        return (
+          <div className="pcard">
+            {photo && <img src={photo} alt="" className="camphoto" />}
+            <h2>{stepName(s)}: pick your result</h2>
+            <p style={{ marginTop: 6 }}>I estimate about <b>{o0.value}°</b>, but a phone camera can&apos;t measure this angle exactly from the side. Compare your photo with the reference and pick the closest.</p>
+            {g.img && <img src={g.img} alt="Reference" className="camdemo" style={{ marginTop: 8, maxHeight: 160 }} />}
+            {o0.issues.length > 0 && <p className="pwarn" style={{ marginTop: 6 }}>{o0.issues.join(". ")}</p>}
+            <div className="pchips" style={{ marginTop: 10 }}>
+              {td.scale!.map((lab, v) => v === 0 ? null : <button key={v} type="button" className="pchip" aria-pressed={hand[o0.id] === String(v)} onClick={() => setHand({ ...hand, [o0.id]: String(v) })}>{lab}</button>)}
+            </div>
+            <button className="btn btn-ball bigbtn" disabled={readOnly || !hand[o0.id]} onClick={saveHand}>Save my result</button>
+            <div className="pnav">
+              <button className="plink" onClick={() => startStep(false)}>↺ Redo the test</button>
+              <button className="plink" onClick={() => keep(true)}>It hurts</button>
+              <button className="plink" onClick={() => setSkipAsk(true)}>Skip</button>
+            </div>
+            {skipBox}
+          </div>
+        );
+      })()}
+
+      {phase === "result" && !manual && !guideOf(g) && !(RATE.has(g.id) && outcomes[0]) && (
         <div className="pcard">
           {photo && <img className="camphoto" src={photo} alt="Your best position" />}
           {outcomes.length ? outcomes.map((o, k) => {
@@ -700,14 +784,22 @@ export default function GuidedTests() {
                 {o.issues.length > 0 && <p className="pwarn" style={{ marginTop: 6 }}>{o.issues.join(". ")}</p>}
               </div>
             );
-          }) : <p className="pwarn">I couldn&apos;t get a clean result. Check the phone sees all of you, then redo it, or enter it by hand.</p>}
+          }) : (
+            <>
+              <h2>I couldn&apos;t read that one</h2>
+              {photo && <p className="phelp" style={{ marginTop: 4 }}>I took a picture so you can see what I see.</p>}
+              {lost && <p className="pwarn" style={{ marginTop: 6 }}>{lost}</p>}
+              <p style={{ marginTop: 6 }}>Feel free to redo it, or enter your result by hand.</p>
+            </>
+          )}
           {outcomes.length > 0 && <p className="phelp" style={{ marginTop: 12 }}>Does that look right? If you slipped or the camera missed you, redo it.</p>}
           <div className="resbtns">
             {outcomes.length > 0 && <button className="btn btn-ball" onClick={() => keep(false)}>✓ Keep this result</button>}
             <button className={`btn ${outcomes.length ? "btn-ghostd" : "btn-ball"}`} onClick={() => startStep(false)}>↺ Redo the test</button>
+            {!outcomes.length && <button className="btn btn-ghostd" onClick={() => setManual(true)}>✎ Enter it by hand</button>}
           </div>
           <div className="pnav">
-            <button className="plink" onClick={() => setManual(true)}>Enter it by hand</button>
+            {outcomes.length > 0 && <button className="plink" onClick={() => setManual(true)}>Enter it by hand</button>}
             <button className="plink" onClick={() => keep(true)}>It hurts</button>
             <button className="plink" onClick={() => setSkipAsk(true)}>Skip</button>
           </div>

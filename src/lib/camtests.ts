@@ -44,19 +44,32 @@ const fmtSec = (s: number) => (s >= 60 ? `${Math.floor(s / 60)} min ${r0(s % 60)
 /* ---------- mobility: best held position (wraps pose.ts) ---------- */
 function holdEngine(T: CamTest, side: Side, c: Ctx): Engine {
   const rec: Rec[] = []; let t0 = -1, best: number | null = null, lastSnap = 0, stopped = false, lastSay = 0;
+  let last: { t: number; r: ReturnType<CamTest["read"]> } | null = null;
+  // Best position held so far, and when it last improved: the test ends early once the player has
+  // held a good position and isn't improving any more (no need to wait out the whole window).
+  let heldBest: number | null = null, lastImp = -1;
+  const tol = T.unit === "cm" ? 2 : 6, step = T.unit === "cm" ? 1 : 2;
   return {
     frame(f, vis, t) {
       if (t0 < 0) t0 = t;
-      const r = f && vis ? T.read(f, side, c) : { v: null, issues: [f ? "Stay in the frame" : "I lost you"] };
+      let r = f && vis ? T.read(f, side, c) : null;
+      // A short drop-out (a blink of the tracker) keeps the last reading instead of breaking the hold.
+      if (!r && last && t - last.t < 0.6) r = last.r;
+      if (!r) r = { v: null, issues: [f ? "Stay in the frame" : "I lost you"] };
+      else if (f && vis) last = { t, r };
       rec.push({ t, r });
-      const held = heldFor(rec, T.unit === "cm" ? 1.2 : 4);
+      const held = heldFor(rec, tol);
       let snap = false;
       if (r.v != null && !r.issues.length && held >= T.holdSec * 0.8 && t - lastSnap > 0.4 && (best == null || (T.better === "high" ? r.v > best : r.v < best))) { best = r.v; lastSnap = t; snap = true; }
+      if (r.v != null && !r.issues.length && held >= T.holdSec) {
+        if (heldBest == null || (T.better === "high" ? r.v > heldBest + step : r.v < heldBest - step)) { heldBest = r.v; lastImp = t; }
+      }
       let say: string | undefined;
       if (r.issues.length && t - lastSay > 5) { lastSay = t; say = r.issues[0]; }
-      return { msg: r.issues[0] || (held >= T.holdSec ? "Holding… push a little further if you can" : "Find your best position and hold"),
+      const settled = heldBest != null && t - lastImp > 4;
+      return { msg: r.issues[0] || (held >= T.holdSec ? "Got it. Push a little further if you can" : "Find your best position and hold still"),
         big: r.v == null ? undefined : String(r0(r.v)), unit: T.unit, prog: Math.min(1, held / T.holdSec), left: Math.ceil(T.windowSec - (t - t0)),
-        done: stopped || t - t0 >= T.windowSec, snap, say };
+        done: stopped || settled || t - t0 >= T.windowSec, snap, say };
     },
     finish: () => finishTest(T, rec, side, c),
     stop: () => { stopped = true; },
