@@ -445,8 +445,9 @@ export default function GuidedTests() {
     if (secMode) return (
       <>
         <p><Link className="plink" href={`${href("/me/tests")}${href("/me/tests").includes("?") ? "&" : "?"}pick=1`}>← Back</Link></p>
-        <p className="eyebrow">{secMode}</p>
+        <p className="eyebrow">{secMode} · auto-measure (beta)</p>
         <h1 className="phello">Before you start</h1>
+        <p className="betanote">Auto-measure is still in testing: the camera doesn&apos;t measure every test accurately yet. Check each result, and if one looks wrong, enter it by hand. <Link className="plink" href={`${href("/me/tests/step")}${href("/me/tests/step").includes("?") ? "&" : "?"}sec=${encodeURIComponent(secMode)}`}>Do this test by hand instead</Link></p>
         <div className="pcard">
           <button type="button" className="btn btn-ghostd" onClick={() => { unlock(); speak("Hi! I'm your coach for the tests today. If you can hear me, you're all set."); }}>🔊 Test the sound</button>
           <p className="phelp" style={{ marginTop: 8 }}>Turn your volume up. The voice tells you what to do on every test.</p>
@@ -491,7 +492,8 @@ export default function GuidedTests() {
     return (
       <>
         <p><Link className="plink" href={href("/me/tests")}>← Back to tests</Link></p>
-        <h1 className="phello">Guided tests</h1>
+        <h1 className="phello">Auto-measure (beta)</h1>
+        <p className="betanote">Still in testing: the camera doesn&apos;t measure every test accurately yet. Check each result, and enter it by hand if it looks wrong.</p>
         <p className="pmuted">Prop your phone up and follow the voice. The camera measures each test for you: angles, times, distances and reps, and checks your form. The video stays on your phone: only the results and one photo per test are saved, so Sébastien can check them.</p>
         <div className="pcard">
           <h3>Sound check</h3>
@@ -623,6 +625,7 @@ export default function GuidedTests() {
   const unitShown = live.unit === "cm" && units === "imperial" ? "in" : live.unit;
   return (
     <>
+      {!g.noCamera && <p className="betanote small">Auto-measure (beta): results may not be accurate. Check them, or enter yours by hand.</p>}
       <div className="camtop">
         {(phase === "intro" || phase === "result") && !redoOnly && !manual
           ? i > 0 ? <button type="button" className="plink" onClick={() => goTo(i - 1)}>← Previous</button>

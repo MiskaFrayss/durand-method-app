@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePlayer } from "@/components/playerContext";
 import { Stopwatch } from "@/components/Stopwatch";
 import { guidedFor } from "@/lib/camtests";
+import { GUIDE } from "@/lib/testGuide";
 import { unitsOf, resultShown, unitLabel, toShown, fromShown, type Units } from "@/lib/units";
 import { TESTS, ALL_TESTS, rateTest, resultText, progress, RATING_LABEL, type TestDef, type Result, type Rating } from "@/lib/tests";
 
@@ -124,7 +125,7 @@ export default function Tests() {
               </div>
             );
             return (
-              <Link key={g.sec} className="secbtn" href={withQ("/me/tests/camera", `sec=${encodeURIComponent(g.sec)}`)}>
+              <Link key={g.sec} className="secbtn" href={withQ("/me/tests/step", `sec=${encodeURIComponent(g.sec)}`)}>
                 <img src={`/tests/${IMG[g.sec]}.jpg`} alt="" />
                 <span><b>{g.sec}</b><small>{g.sec === "Cardio" ? (n > 1 ? "1 test today, 1 another day" : "1 test") : `${n} test${n > 1 ? "s" : ""}`} · about {MIN[g.sec]} min</small></span>
                 <span className="go" aria-hidden="true">›</span>
@@ -156,7 +157,10 @@ export default function Tests() {
         </div>
         {readOnly && <p className="pwarn">Read-only: you&apos;re viewing a real player&apos;s app.</p>}
         {chosen
-          ? <Link className="btn btn-ball bigbtn" href={withQ("/me/tests/camera", `sec=${encodeURIComponent(chosen)}`)}>{secDone(chosen) ? "Redo this test" : "Start the test"}</Link>
+          ? <>
+              <Link className="btn btn-ball bigbtn" href={withQ("/me/tests/step", `sec=${encodeURIComponent(chosen)}`)}>{secDone(chosen) ? "See or redo this test" : "Start the test"}</Link>
+              <p style={{ textAlign: "center", marginTop: 8 }}><Link className="plink" href={withQ("/me/tests/camera", `sec=${encodeURIComponent(chosen)}`)}>Or try auto-measure with your camera (beta)</Link></p>
+            </>
           : left.length > 0
             ? <button className="btn btn-ball bigbtn" disabled>Tap a test above</button>
           : confirm
@@ -232,10 +236,11 @@ export default function Tests() {
                   </button>
                   {isOpen && (
                     <div className="ptestbody">
-                      <ol>{t.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+                      <ol>{(GUIDE[t.id]?.steps || t.steps).map((s, i) => <li key={i}>{s}</li>)}</ol>
+                      <Link className="plink" href={`${href("/me/tests/step")}${href("/me/tests/step").includes("?") ? "&" : "?"}sec=${encodeURIComponent(g.sec)}&t=${t.id}`}>Step-by-step with pictures →</Link>
                       {guidedFor(t.id) && !readOnly && (
-                        <Link className="btn btn-ghostd camone" href={`${href("/me/tests/camera")}${href("/me/tests/camera").includes("?") ? "&" : "?"}only=${guidedFor(t.id)!.id}`}>
-                          {guidedFor(t.id)!.noCamera ? "▶ Run it with the voice guide" : "📷 Measure it with the camera"}</Link>
+                        <Link className="plink camone" href={`${href("/me/tests/camera")}${href("/me/tests/camera").includes("?") ? "&" : "?"}only=${guidedFor(t.id)!.id}`}>
+                          {guidedFor(t.id)!.noCamera ? "▶ Voice guide" : "Try auto-measure (beta)"}</Link>
                       )}
                       {timed(t) && <p className="phelp">Use the timer: after each try tap &quot;Use&quot;. We keep your best time automatically.</p>}
                       {!skipped[t.id] && (t.sides ? (
