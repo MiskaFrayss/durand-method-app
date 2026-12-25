@@ -48,6 +48,10 @@ function holdEngine(T: CamTest, side: Side, c: Ctx): Engine {
   // Best position held so far, and when it last improved: the test ends early once the player has
   // held a good position and isn't improving any more (no need to wait out the whole window).
   let heldBest: number | null = null, lastImp = -1;
+  // The photo is taken only while the player is actually doing the test: a clean reading clearly past where they
+  // started (not standing around), and each time they reach a new best.
+  let v0: number | null = null, shotBest: number | null = null, everDoing = false;
+  const moved = T.unit === "cm" ? 2 : 12;
   const tol = T.unit === "cm" ? 2 : 6, step = T.unit === "cm" ? 1 : 2;
   return {
     frame(f, vis, t) {
@@ -60,7 +64,15 @@ function holdEngine(T: CamTest, side: Side, c: Ctx): Engine {
       rec.push({ t, r });
       const held = heldFor(rec, tol);
       let snap = false;
-      if (r.v != null && !r.issues.length && held >= T.holdSec * 0.8 && t - lastSnap > 0.4 && (best == null || (T.better === "high" ? r.v > best : r.v < best))) { best = r.v; lastSnap = t; snap = true; }
+      if (r.v != null && !r.issues.length && f && vis) {
+        if (v0 == null) v0 = r.v;
+        // Adductors start in the test position (sitting, legs open), so any clean reading counts there.
+        const doing = T.id === "adduct" || (T.better === "high" ? r.v >= v0 + moved : r.v <= v0 - moved);
+        if (doing) everDoing = true;
+        const better = shotBest == null || (T.better === "high" ? r.v > shotBest + step : r.v < shotBest - step);
+        if (doing && better && t - lastSnap > 0.4) { shotBest = r.v; lastSnap = t; snap = true; }
+        if (held >= T.holdSec * 0.8 && t - lastSnap > 0.4 && (best == null || (T.better === "high" ? r.v > best : r.v < best)) && doing) { best = r.v; lastSnap = t; snap = true; }
+      }
       if (r.v != null && !r.issues.length && held >= T.holdSec) {
         if (heldBest == null || (T.better === "high" ? r.v > heldBest + step : r.v < heldBest - step)) { heldBest = r.v; lastImp = t; }
       }
@@ -71,7 +83,8 @@ function holdEngine(T: CamTest, side: Side, c: Ctx): Engine {
         big: r.v == null ? undefined : String(r0(r.v)), unit: T.unit, prog: Math.min(1, held / T.holdSec), left: Math.ceil(T.windowSec - (t - t0)),
         done: stopped || settled || t - t0 >= T.windowSec, snap, say };
     },
-    finish: () => finishTest(T, rec, side, c),
+    // Never actually did the movement (still standing, leg never lifted…): no result rather than a fake one.
+    finish: () => (shotBest == null && everDoing === false ? [] : finishTest(T, rec, side, c)),
     stop: () => { stopped = true; },
   };
 }

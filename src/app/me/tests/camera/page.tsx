@@ -181,14 +181,15 @@ export default function GuidedTests() {
     const e = eng.current;
     const o = e.engine ? e.engine.finish() : [];
     e.engine = null; setAction(null);
-    setOutcomes(o); setPhoto(e.snap ?? (steps[i]?.g.noCamera ? null : cam.current?.snapshot() ?? null)); setNextIn(0);
+    setOutcomes(o); setPhoto(e.snap ?? (steps[i]?.g.id.startsWith("posture") && o.length ? cam.current?.snapshot() ?? null : null)); setNextIn(0);
     const nx = steps[i + 1];
     const label = (x: Outcome) => { const td = testById(x.id); return x.score != null && td?.scale ? `: ${td.scale[x.score]}` : ""; };
     void nx;
     const gd = steps[i] ? guideOf(steps[i].g) : undefined;
     if (!o.length && steps[i] && !steps[i].g.noCamera) {
       setLost((x) => x || "I couldn't get a clean reading.");
-      speak("I couldn't measure that one, so I took a picture to show you what I saw. Have a look, then redo it or enter your result by hand.");
+      speak(e.snap ? "I couldn't measure that one, but I kept a picture of you doing it. Have a look, then redo it or enter your result by hand."
+        : "I couldn't measure that one. Redo it, or enter your result by hand.");
     } else if (steps[i] && RATE.has(steps[i].g.id) && o[0]) {
       const td = testById(o[0].id);
       speak(`I estimate about ${o[0].value} degrees, but a phone camera can't measure this angle exactly. Look at the picture and pick the closest: ${td?.scale?.slice(1).join(", ")}.`);
@@ -233,11 +234,11 @@ export default function GuidedTests() {
         e.seen = 0; const tip = framingTip(f, need, s.g.view);
         // Said once (not on repeat). Still not there 6 s later: "picture in 2 seconds", then the photo.
         if (e.picAt > 0) {
-          if (t >= e.picAt) { e.picAt = -1; e.snap = cam.current?.snapshot() ?? null; setLost(tip); finish(); return; }
-          ui({ msg: `📸 Picture in ${Math.ceil(e.picAt - t)}…` }); return;
+          if (t >= e.picAt) { e.picAt = -1; setLost(tip); finish(); return; }
+          ui({ msg: `Stopping in ${Math.ceil(e.picAt - t)}…` }); return;
         }
         if (tip !== e.issue) { e.issue = tip; e.issueSince = t; speak(tip); }
-        else if (t - e.issueSince > 6) { e.picAt = t + 2; speak("I still can't see you well. I'll take a picture in 2 seconds. 2, 1."); }
+        else if (t - e.issueSince > 6) { e.picAt = t + 2; speak("I still can't see you well, so I'll stop in 2 seconds. 2, 1."); }
         ui({ msg: tip });
       }
     } else if (e.phase === "calib" && s.g.calib) {
@@ -259,14 +260,14 @@ export default function GuidedTests() {
       const problem = !visible ? framingTip(f, need, s.g.view) : watch && r.say ? r.say : watch && e.issue && r.msg === e.issue ? e.issue : "";
       if (e.picAt > 0) {
         if (t >= e.picAt) {
-          e.snap = cam.current?.snapshot() ?? e.snap; setLost(e.issue || "I couldn't get a clean reading."); e.picAt = -1;
+          setLost(e.issue || "I couldn't get a clean reading."); e.picAt = -1;
           e.engine.stop?.(); finish(); return;
         }
-        ui({ msg: `📸 Picture in ${Math.ceil(e.picAt - t)}…` }); return;
+        ui({ msg: `Stopping in ${Math.ceil(e.picAt - t)}…` }); return;
       }
       if (watch && problem) {
         if (problem !== e.issue) { e.issue = problem; e.issueSince = t; speak(problem); }
-        else if (t - e.issueSince > 3) { e.picAt = t + 2; speak("I'll take a picture in 2 seconds. 2, 1."); }
+        else if (t - e.issueSince > 3) { e.picAt = t + 2; speak(e.snap ? "I'll keep the picture of your best position and stop in 2 seconds. 2, 1." : "I'll stop in 2 seconds. 2, 1."); }
       } else {
         if (e.issue && !problem) { e.issue = ""; e.issueSince = -1; }
         if (r.say && !r.done) speak(r.say);
@@ -807,7 +808,7 @@ export default function GuidedTests() {
           }) : (
             <>
               <h2>I couldn&apos;t measure that one</h2>
-              {photo && <p className="phelp" style={{ marginTop: 4 }}>I took a picture to show you what I saw.</p>}
+              {photo && <p className="phelp" style={{ marginTop: 4 }}>Here&apos;s the picture of you doing it, so you can see what I saw.</p>}
               {lost && <p className="pwarn" style={{ marginTop: 6 }}>{lost}</p>}
               <p style={{ marginTop: 6 }}>Feel free to redo it, or enter your result by hand.</p>
             </>
