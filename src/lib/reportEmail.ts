@@ -16,7 +16,9 @@ export function resultsEmail(d: AthleteData, firstName: string, appUrl: string) 
     <h3 style="font:700 15px Arial;color:${color};margin:20px 0 6px">${title}</h3>
     ${list.map((c) => `<p style="font:14px/1.5 Arial;color:#1d2a44;margin:0 0 10px"><b>${esc(c.name)} ${c.score}</b><br>${line(c)}</p>`).join("")}`;
   const tests = TESTS.map((g) => {
-    const rows = g.tests.filter((t) => res[t.id]).map((t0) => {
+    const sk = d?.baseline?.skipped || {}, why = d?.baseline?.skipReason || {};
+    const rows = g.tests.filter((t) => res[t.id] || sk[t.id]).map((t0) => {
+      if (!res[t0.id]) return `<tr><td style="padding:4px 0;font:13px Arial;color:#1d2a44">⚠ ${esc(t0.name)}</td><td style="padding:4px 0;font:13px Arial;color:#b36b00;text-align:right">N/A · ${esc(String(why[t0.id] || "not done"))}</td></tr>`;
       const t = ALL_TESTS.find((x) => x.id === t0.id)!, rt = rateTest(t, d);
       return `<tr><td style="padding:4px 0;font:13px Arial;color:#1d2a44">${esc(t.name)}</td><td style="padding:4px 0;font:13px Arial;color:#1d2a44;text-align:right">${esc(resultShown(t, res[t.id], u))}${rt ? ` <span style="color:#6b7280">· ${RATING_LABEL[rt.rating]}</span>` : ""}</td></tr>`;
     }).join("");

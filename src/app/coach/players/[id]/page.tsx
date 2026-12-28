@@ -11,7 +11,7 @@ import {
 } from "@/lib/athlete";
 import { readinessInfo } from "@/lib/readiness";
 import { Trend } from "@/components/Trend";
-import { TESTS, rateTest, resultText, progress, draftNote, RATING_LABEL, testById, type Rating } from "@/lib/tests";
+import { TESTS, ALL_TESTS, rateTest, resultText, progress, draftNote, RATING_LABEL, testById, type Rating } from "@/lib/tests";
 import { postureNotes } from "@/lib/pose";
 
 const TABS = [["profile", "Profile"], ["tests", "Tests"], ["program", "Program"], ["checkins", "Check-ins"], ["videos", "Videos"], ["notes", "Private notes"]] as const;
@@ -170,6 +170,8 @@ function TestsTab({ a, saveData }: { a: Athlete; saveData: (fn: (d: Athlete["dat
   const d = a.data || {}, b = d.baseline || {}, R = b.results || {};
   const [note, setNote] = useState<string>(b.coachNote || (b.status === "submitted" ? draftNote(d) : ""));
   const { done, total } = progress(d);
+  const notDone = ALL_TESTS.filter((t) => b.skipped?.[t.id] && R[t.id] == null);
+  const why = (id: string) => String(b.skipReason?.[id] || "No reason given");
 
   return (
     <>
@@ -180,7 +182,14 @@ function TestsTab({ a, saveData }: { a: Athlete; saveData: (fn: (d: Athlete["dat
             {b.status === "approved" ? `Approved${b.approvedAt ? " " + String(b.approvedAt).slice(0, 10) : ""}` : b.status === "submitted" ? `Sent ${ago(b.submittedAt)} · to approve` : "Not sent yet"}
           </span>
         </div>
-        <p className="muted" style={{ margin: "6px 0 14px" }}>{done} of {total} tests done. Ratings use the draft cut-offs, adjusted for age and sex.</p>
+        <p className="muted" style={{ margin: "6px 0 14px" }}>{done - notDone.length} of {total} tests done{notDone.length ? ` · ${notDone.length} not done` : ""}. Ratings use the draft cut-offs, adjusted for age and sex.</p>
+        {notDone.length > 0 && (
+          <div className="skipwarn">
+            <b>⚠ {notDone.length} test{notDone.length > 1 ? "s" : ""} not done</b>
+            {notDone.map((t) => <div key={t.id}>{t.name} ({t.sec}): <b>{why(t.id)}</b></div>)}
+            <small>Plan around it, and ask the player to do it when they can.</small>
+          </div>
+        )}
         {(b.status === "submitted" || b.status === "approved") && (
           <>
             <label className="label" htmlFor="cn">Your note to the player (they see it)</label>
@@ -199,12 +208,17 @@ function TestsTab({ a, saveData }: { a: Athlete; saveData: (fn: (d: Athlete["dat
       <CameraCard d={d} />
       <div className="grid cols-2" style={{ marginTop: 14 }}>
         {TESTS.map((g) => {
-          const rows = g.tests.map((t0) => ({ ...t0, sec: g.sec })).filter((t) => R[t.id] != null);
-          const skippedRows = g.tests.filter((t0) => b.skipped?.[t0.id] && R[t0.id] == null);
+          const rows = g.tests.map((t0) => ({ ...t0, sec: g.sec })).filter((t) => R[t.id] != null || b.skipped?.[t.id]);
           return (
             <div className="card" key={g.sec}>
               <h3 style={{ marginBottom: 8 }}>{g.sec}</h3>
               {rows.length ? <div className="rows">{rows.map((t) => {
+                if (R[t.id] == null) return (
+                  <div className="row" key={t.id}>
+                    <span>⚠ {t.name}</span>
+                    <span style={{ textAlign: "right" }}>N/A <span className="pill orange" style={{ marginLeft: 6 }}>{why(t.id)}</span></span>
+                  </div>
+                );
                 const rt = rateTest(t, d);
                 return (
                   <div className="row" key={t.id}>
@@ -213,7 +227,6 @@ function TestsTab({ a, saveData }: { a: Athlete; saveData: (fn: (d: Athlete["dat
                   </div>
                 );
               })}</div> : <p className="muted">No results yet.</p>}
-              {skippedRows.map((t) => <p key={t.id} className="muted" style={{ fontSize: 13, marginTop: 4 }}>Skipped: {t.name}{b.skipReason?.[t.id] ? ` (${String(b.skipReason[t.id]).toLowerCase()})` : ""}</p>)}
             </div>
           );
         })}

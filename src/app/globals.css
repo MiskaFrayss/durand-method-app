@@ -417,3 +417,5 @@ input[type="range"] { accent-color: var(--ball); width: 100%; }
 .catbar i { display: block; height: 100%; border-radius: 6px; }
 .catrow b { text-align: right; }
 .cardionote { border: 1.5px solid var(--ball); margin-bottom: 14px; }
+.skipwarn { border: 1.5px solid #e08a00; background: rgba(224,138,0,.12); border-radius: 10px; padding: 10px 12px; margin: 0 0 14px; display: grid; gap: 4px; font-size: 14px; }
+.skipwarn small { opacity: .75; }

@@ -1,3 +1,4 @@
+import { testById } from "./tests";
 /* Types and helpers shared by the coach dashboard and the player app. */
 import { readinessInfo } from "./readiness";
 
@@ -100,7 +101,9 @@ export function athleteAlerts(a: Athlete): Alert[] {
   const b = d.baseline || {};
   if (b.status === "submitted") {
     const age = b.submittedAt ? hoursSince(b.submittedAt) : 0;
-    out.push({ athleteId: a.id, who, what: "Baseline results to approve", urgency: age >= 36 ? "red" : "orange", dueHours: 48, ageHours: age, owner: "Sébastien", tab: "tests" });
+    const nd = Object.keys(b.skipped || {}).filter((k) => b.skipped[k] && !b.results?.[k]);
+    const ndText = nd.length ? `⚠ ${nd.length} test${nd.length > 1 ? "s" : ""} not done: ${nd.map((k) => `${testById(k)?.name || k} (${String(b.skipReason?.[k] || "no reason").toLowerCase()})`).join(", ")}` : undefined;
+    out.push({ athleteId: a.id, who, what: "Baseline results to approve", detail: ndText, urgency: age >= 36 ? "red" : "orange", dueHours: 48, ageHours: age, owner: "Sébastien", tab: "tests" });
   }
   // Videos without a note: 72 h
   for (const v of d.videos || []) {

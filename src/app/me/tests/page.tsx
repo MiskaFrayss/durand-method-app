@@ -116,12 +116,14 @@ export default function Tests() {
         {rep.skipped.length > 0 && <p className="phelp" style={{ margin: "0 0 12px" }}>Not done: {rep.skipped.map((x) => `${x.name} (${x.reason.toLowerCase()})`).join(", ")}. Sébastien knows and plans around it.</p>}
         <h3 style={{ margin: "8px 0" }}>All your results</h3>
         {TESTS.map((g) => {
-          const rows = g.tests.map((t0) => ({ ...t0, sec: g.sec })).filter((t) => d.baseline?.results?.[t.id]);
+          const rows = g.tests.map((t0) => ({ ...t0, sec: g.sec })).filter((t) => d.baseline?.results?.[t.id] || b.skipped?.[t.id]);
           if (!rows.length) return null;
           return (
             <div className="pcard" key={g.sec}>
               <h3>{g.sec}</h3>
-              {rows.map((t) => { const rt = rateTest(t, d); return (
+              {rows.map((t) => { if (!d.baseline?.results?.[t.id]) return (
+                <div className="prow" key={t.id}><span>⚠ {t.name}</span><span>N/A <i className="rtag r-weak">{String(b.skipReason?.[t.id] || "Not done")}</i></span></div>
+              ); const rt = rateTest(t, d); return (
                 <div className="prow" key={t.id}>
                   <span>{t.name}{rt?.asym && <small className="pflag"> {rt.asym}</small>}</span>
                   <span>{resultShown(t, d.baseline.results[t.id], units)} {rt && <i className={`rtag ${RCLS[rt.rating]}`}>{RATING_LABEL[rt.rating]}</i>}</span>
