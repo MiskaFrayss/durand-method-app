@@ -1,0 +1,78 @@
+/* Typed wrapper around the V1 program engine (engine.js) + catalog loading. */
+import { useEffect, useState } from "react";
+import type { Athlete, AthleteData } from "./athlete";
+// plain JS module (ported from V1)
+import * as E from "./engine.js";
+
+export interface Ex {
+  id: string; n: string; q1: string; q2?: string; area: string; eq: string; c1?: string; c2?: string; err?: string; tgt?: string; tempo?: string;
+  easy?: string; hard?: string; m: "v" | "p"; sides?: string; reps?: number; t?: number; rest?: number;
+}
+export interface Item { id: string; sets: number; dose: string; perSide: boolean; rest?: number; extra: string[] }
+export interface Session {
+  date: string; seq: number; type: string; code: string; name: string; notes: string[]; warm: Item[]; main: Item[]; cool: Item[]; min: number; lv: number;
+  rest?: boolean; intervals?: { name: string; rx: string; cue: string; where: string }; extraBlock?: { name: string; rx: string; cue: string };
+}
+export interface SessionLog { done?: boolean; doneAt?: string; type?: string; code?: string; seq?: number; rpe?: number; doneEx?: string[]; ratedAt?: string }
+
+let cat: Ex[] | null = null, loading: Promise<Ex[]> | null = null;
+export function loadCatalog(): Promise<Ex[]> {
+  if (cat) return Promise.resolve(cat);
+  loading ??= fetch("/catalog.json").then((r) => r.json()).then((c: Ex[]) => { cat = c; E.setCatalog(c); return c; });
+  return loading;
+}
+export const getCat = (): Ex[] => cat || [];
+export function useCatalog() {
+  const [ok, setOk] = useState(!!cat);
+  useEffect(() => { if (!ok) loadCatalog().then(() => setOk(true)).catch(() => {}); }, [ok]);
+  return ok;
+}
+
+const PLAN_V1: Record<string, string> = { baseline: "baseline", rally: "rally", match_play: "match", tour: "tour" };
+/** The athlete file as the engine expects it. */
+export function engineView(a: Athlete): AthleteData {
+  const d = JSON.parse(JSON.stringify(a.data || {}));
+  d.profile = d.profile || {}; d.onboarding = d.onboarding || {}; d.contact = d.contact || {};
+  d.baseline = { results: {}, skipped: {}, ...(d.baseline || {}) };
+  d.sessions = d.sessions || {}; d.checkins = d.checkins || {};
+  // New app keeps minutes in week[day].fitness; the engine reads week[day].min for the session length.
+  for (const k of Object.keys(d.onboarding.week || {})) { const w = d.onboarding.week[k]; if (w && w.min == null && +w.fitness) w.min = +w.fitness; }
+  const live = a.status === "active" || a.status === "paused";
+  d.plan = { picked: live && a.status === "active" ? PLAN_V1[a.plan] : "baseline" };
+  // Pain from the morning checks → open pains (the engine keeps load off that zone; mild + recent = train carefully).
+  if (!Array.isArray(d.pains) || !d.pains.length) {
+    const ck = d.checkins as Record<string, { pain?: boolean; painAreas?: string[]; painLv?: number; painFlags?: string[] }>;
+    const keys = Object.keys(ck).sort().reverse().slice(0, 3);
+    const latest = keys.find((k) => ck[k]?.pain != null);
+    if (latest && ck[latest].pain) {
+      const start = [...keys].reverse().find((k) => ck[k]?.pain) || latest;
+      d.pains = (ck[latest].painAreas || []).map((area, i) => ({ id: `ck${i}`, area, status: "open", start, lv: ck[latest].painLv ?? 50, maxLv: ck[latest].painLv ?? 50, flags: ck[latest].painFlags || [] }));
+    }
+  }
+  E.soreFromChecks(d);
+  return d;
+}
+
+export const hasProgram = (a: Athlete) => a.plan !== "baseline" && a.status === "active";
+/** Released once Sébastien approves the results, or automatically 40 h after they were sent (V1 rule). */
+export function programReady(a: Athlete) {
+  const b = a.data?.baseline || {};
+  if (b.status === "approved") return true;
+  return b.status === "submitted" && !!b.submittedAt && (Date.now() - new Date(b.submittedAt).getTime()) / 36e5 >= 40;
+}
+
+export const sessionFor = (v: AthleteData, date: string): Session | null => E.sessionFor(v, date);
+export const exById = (id: string): Ex => E.exById(id);
+export const today = (): string => E.today();
+export const addDays = (d: string, n: number): string => E.addDays(d, n);
+export const dow = (d: string): string => E.dow(d);
+export const TYPES: Record<string, { name: string }> = E.TYPES;
+export const mediaUrl = (e: Ex) => `/ex/${e.id}.${e.m === "v" ? "mp4" : "jpg"}`;
+
+/** Replacement for an exercise the player doesn't like: same quality and area, not already used. */
+export function swapFor(e: Ex, v: AthleteData, exclude: Set<string>): Ex | null {
+  const all = cat || [];
+  const ban = new Set([...(v.dislikedEx || []), ...((v.coach || {}).ban || [])]);
+  return all.find((x) => x.id !== e.id && !ban.has(x.id) && !exclude.has(x.id) && x.q1 === e.q1 && x.area === e.area && x.eq === e.eq)
+    || all.find((x) => x.id !== e.id && !ban.has(x.id) && !exclude.has(x.id) && x.q1 === e.q1 && x.area === e.area) || null;
+}

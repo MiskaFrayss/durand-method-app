@@ -11,6 +11,7 @@ import {
 } from "@/lib/athlete";
 import { readinessInfo } from "@/lib/readiness";
 import { Trend } from "@/components/Trend";
+import { CoachProgram } from "@/components/CoachProgram";
 import { TESTS, ALL_TESTS, rateTest, resultText, progress, draftNote, RATING_LABEL, testById, type Rating } from "@/lib/tests";
 import { postureNotes } from "@/lib/pose";
 
@@ -106,7 +107,7 @@ export default function PlayerPage() {
 
       {tab === "profile" && <ProfileTab a={a} isAdmin={isAdmin} save={save} />}
       {tab === "tests" && <TestsTab a={a} saveData={saveData} />}
-      {tab === "program" && <ProgramTab a={a} />}
+      {tab === "program" && <CoachProgram a={a} saveData={saveData} />}
       {tab === "checkins" && <CheckinsTab a={a} />}
       {tab === "videos" && <VideosTab a={a} saveData={saveData} />}
       {tab === "notes" && <NotesTab notes={notes} onAdd={async (b) => { await addNote(a.id, b, profile?.full_name || profile?.email || "Coach"); setNotes(await listNotes(a.id)); }} />}
@@ -273,30 +274,6 @@ function CameraCard({ d }: { d: Athlete["data"] }) {
 }
 
 /* ---------- Program ---------- */
-function ProgramTab({ a }: { a: Athlete }) {
-  const S = a.data?.sessions || {};
-  const days = Object.keys(S).filter((k) => S[k]?.done).sort().reverse();
-  if (a.plan === "baseline") return <div className="card empty">Baseline only: no program on this plan.</div>;
-  return (
-    <>
-      <div className="warnbox" style={{ marginBottom: 14 }}>The program builder (next 7 days, swap and pin exercises) moves over in the next build, together with the player app.</div>
-      <div className="card">
-        <h2>Sessions done</h2>
-        {days.length ? (
-          <div className="rows">
-            {days.slice(0, 20).map((k) => (
-              <div className="row" key={k}>
-                <span>{k} · {S[k].type || S[k].name || "Session"}</span>
-                <span className="muted">{S[k].rpe != null ? <>effort <span className="meter"><i style={{ width: `${S[k].rpe}%` }} /></span></> : "not rated"}{S[k].sore48?.level ? ` · soreness at 48 h: ${S[k].sore48.level}` : ""}</span>
-              </div>
-            ))}
-          </div>
-        ) : <p className="muted">No sessions logged yet.</p>}
-      </div>
-    </>
-  );
-}
-
 /* ---------- Check-ins ---------- */
 const MOODS = ["😄", "🙂", "🙁", "😞"];
 function CheckinsTab({ a }: { a: Athlete }) {

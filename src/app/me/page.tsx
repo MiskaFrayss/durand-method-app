@@ -5,6 +5,7 @@ import { progress } from "@/lib/tests";
 import { today, daysBetween, planLabel, ymd } from "@/lib/athlete";
 import { checkinStreak } from "@/lib/readiness";
 import { InstallTip } from "@/components/InstallTip";
+import { TodaySession } from "@/components/TodaySession";
 
 export default function Today() {
   const { a, href } = usePlayer();
@@ -99,22 +100,21 @@ export default function Today() {
     );
   }
 
-  if (can(a, "program")) {
-    cards.push(
-      <div className="tile" key="program">
-        <p className="eyebrow">Program</p>
-        <h3>{b.status === "approved" ? "Your sessions are on their way" : "Built from your tests"}</h3>
-        <p>{b.status === "approved"
-          ? "Your weekly sessions, with a video or photo for every exercise, appear here in the next app update."
-          : "Once Sébastien approves your Baseline, your weekly sessions appear here."}</p>
-      </div>,
-    );
-  } else {
+  if (!can(a, "program")) {
     cards.push(
       <div className="tile" key="upgrade">
         <p className="eyebrow">{planLabel(a.plan)}</p>
         <h3>Turn your results into a program</h3>
         <p>Rally, Match Play and Tour give you weekly sessions built from your Baseline, your courts and your calendar.</p>
+        <Link className="btn btn-ball btn-sm" href={href("/me/plan")}>Choose a program</Link>
+      </div>,
+    );
+  } else if (b.status !== "approved" && b.status !== "submitted") {
+    cards.push(
+      <div className="tile" key="program">
+        <p className="eyebrow">Program</p>
+        <h3>Built from your tests</h3>
+        <p>Send your Baseline tests: Sébastien builds your first week from them within 48 hours.</p>
       </div>,
     );
   }
@@ -134,7 +134,7 @@ export default function Today() {
     <>
       <h1 className="phello">{first ? `Hi ${first}` : "Hi there"}</h1>
       <p className="pmuted" style={{ marginBottom: 18 }}>{dowOf(t)} {t} · {planLabel(a.plan)}</p>
-      <div className="tiles">{cards}<InstallTip /></div>
+      <div className="tiles"><TodaySession />{cards}<InstallTip /></div>
     </>
   );
 }

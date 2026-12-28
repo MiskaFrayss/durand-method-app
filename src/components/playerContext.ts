@@ -35,5 +35,6 @@ export function can(a: Athlete, f: "program" | "retest" | "tips" | "checkin" | "
   const p = a.plan;
   if (f === "program") return p !== "baseline";
   if (f === "retest" || f === "tips") return p === "match_play" || p === "tour";
+  if (f === "checkin") return p !== "baseline"; // morning check for every program plan (V1); daily volume adaptation stays Tour-only (engine)
   return p === "tour";
 }

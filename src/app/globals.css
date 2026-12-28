@@ -237,7 +237,7 @@ table.list tbody tr:hover td { background: #fbf9f4; }
 .quote { font-style: italic; color: var(--line) !important; border-left: 3px solid var(--ball); padding-left: 12px; margin: 8px 0 12px; }
 .btn-ghostd { background: transparent; color: var(--line); border: 1.5px solid var(--hair); }
 .papp .btn:disabled { opacity: .4; }
-.ptabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 30; display: grid; grid-template-columns: repeat(4, 1fr); background: rgba(22, 33, 53, .97); border-top: 1px solid var(--hair); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
+.ptabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 30; display: grid; grid-template-columns: repeat(5, 1fr); background: rgba(22, 33, 53, .97); border-top: 1px solid var(--hair); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
 .ptabs a { display: flex; flex-direction: column; align-items: center; gap: 2px; text-decoration: none; color: var(--muted-dark) !important; font-size: 12px; font-weight: 600; padding: 6px 0; border-radius: 10px; }
 .ptabs a span { font-size: 18px; line-height: 1; }
 .ptabs a[aria-current="page"] { color: var(--ball) !important; }
@@ -426,3 +426,31 @@ input[type="range"] { accent-color: var(--ball); width: 100%; }
 .planact { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .okbox { border: 1.5px solid var(--ok); }
 .errbox { border: 1.5px solid #d64545; }
+/* program */
+.daystrip2 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 12px; }
+.daystrip2 button { background: var(--court); border: 1px solid var(--hair); border-radius: 10px; padding: 6px 2px; color: var(--line); display: grid; gap: 1px; font-size: 11px; position: relative; }
+.daystrip2 button[aria-current="true"] { border-color: var(--ball); }
+.daystrip2 b { font-size: 16px; }
+.daystrip2 i { font-style: normal; font-size: 10px; opacity: .7; }
+.daystrip2 i.tS { color: #7ab8ff; opacity: 1; } .daystrip2 i.tP { color: var(--ball); opacity: 1; } .daystrip2 i.tM { color: #8fe3b0; opacity: 1; } .daystrip2 i.tK { color: #f5b36b; opacity: 1; }
+.daystrip2 em { position: absolute; top: 2px; right: 4px; font-style: normal; color: var(--ok); }
+.pnote { font-size: 14px; background: rgba(255,255,255,.05); border-left: 3px solid var(--ball); padding: 6px 10px; border-radius: 6px; margin: 6px 0; }
+.exh2 { margin: 16px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; opacity: .75; }
+.exrow2 { border-top: 1px solid var(--hair); }
+.exrow2.done .exmain2 b { text-decoration: line-through; opacity: .6; }
+.exline { display: flex; gap: 10px; align-items: center; padding: 8px 0; }
+.tick2 { width: 30px; height: 30px; flex: none; border-radius: 50%; border: 2px solid var(--hair); background: none; color: var(--ok); font-weight: 800; }
+.tick2[aria-pressed="true"] { border-color: var(--ok); background: rgba(80,200,120,.15); }
+.exmain2 { flex: 1; text-align: left; background: none; border: 0; color: var(--line); display: grid; gap: 2px; padding: 0; cursor: pointer; }
+.exmain2 b { font-size: 15px; } .exmain2 span { font-size: 13px; opacity: .75; }
+.exdetail2 { padding: 0 0 12px 40px; display: grid; gap: 6px; font-size: 14px; }
+.exdetail2 video, .exdetail2 img { width: 100%; max-height: 320px; object-fit: contain; background: #000; border-radius: 8px; }
+.exdetail2 ul { margin-left: 18px; }
+.rxbox2 { background: rgba(255,255,255,.05); border-radius: 8px; padding: 10px; font-size: 14px; display: grid; gap: 4px; }
+.gslide { width: 100%; accent-color: var(--ball); } .gslide.unset { opacity: .5; }
+.gends { display: flex; justify-content: space-between; font-size: 12px; opacity: .7; }
+.cpweek2 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.cpday2 { display: grid; gap: 2px; text-align: left; padding: 8px; border-radius: 10px; border: 1px solid var(--hair, #ddd); background: none; color: inherit; font-size: 13px; cursor: pointer; min-width: 0; }
+.cpday2 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cpday2 small { opacity: .65; }
+.cpday2[aria-pressed="true"] { outline: 2px solid var(--ball, #e8e44a); } .cpday2.ok { border-color: #2e9d5b; }
+@media (max-width: 700px) { .cpweek2 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

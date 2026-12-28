@@ -1,0 +1,98 @@
+"use client";
+/* My program: the 7 days ahead, today's session with a photo or video for every exercise, ticks, "session done",
+   effort rating 15–30 min later, and "I don't like this one" (the engine then picks another that works the same thing). */
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { usePlayer } from "@/components/playerContext";
+import { addDays, dow, engineView, exById, hasProgram, mediaUrl, programReady, sessionFor, today, useCatalog, type Item, type SessionLog } from "@/lib/program";
+
+export default function Program() {
+  const { a, save, href, readOnly } = usePlayer();
+  const ready = useCatalog();
+  const t = today();
+  const days = useMemo(() => [...Array(7)].map((_, k) => addDays(t, k)), [t]);
+  const [sel, setSel] = useState(t);
+  const [open, setOpen] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const i = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(i); }, []);
+
+  const v = useMemo(() => (ready ? engineView(a) : null), [a, ready]);
+  const sessions = useMemo(() => (v ? Object.fromEntries(days.map((d) => [d, sessionFor(v, d)])) : {}), [v, days]);
+  const logs = (a.data?.sessions || {}) as Record<string, SessionLog>;
+
+  if (!hasProgram(a)) return (
+    <div className="pcard"><h2>Your program</h2><p style={{ margin: "8px 0 12px" }}>Rally, Match Play and Tour give you weekly sessions built by Sébastien from your tests, courts and calendar.</p>
+      <Link className="btn btn-ball" href={href("/me/plan")}>Choose a program</Link></div>
+  );
+  if (!programReady(a)) {
+    const st = a.data?.baseline?.status;
+    return <div className="pcard"><h2>{st === "submitted" ? "Sébastien is building your program" : "Your program starts after your tests"}</h2>
+      <p style={{ margin: "8px 0 12px" }}>{st === "submitted" ? "Your first week arrives within 48 hours of sending your tests, often sooner." : "Do your Baseline tests and send them: Sébastien builds your first week from them within 48 hours."}</p>
+      {st !== "submitted" && <Link className="btn btn-ball" href={href("/me/tests")}>Go to my tests</Link>}</div>;
+  }
+  if (!ready || !v) return <p className="pmuted">Loading your program…</p>;
+
+  const s = sessions[sel], log = logs[sel] || {};
+  const doneEx = new Set(log.doneEx || []);
+  const upd = (fn: (l: SessionLog) => void) => { if (!readOnly) save((x) => { const S = { ...(x.sessions || {}) }; const l = { ...(S[sel] || {}) }; fn(l); S[sel] = l; x.sessions = S; }); };
+  const tick = (id: string) => upd((l) => { const L = new Set(l.doneEx || []); if (L.has(id)) L.delete(id); else L.add(id); l.doneEx = [...L]; });
+  const finish = () => upd((l) => { if (l.done) { l.done = false; delete l.doneAt; return; } l.done = true; l.doneAt = new Date().toISOString(); l.type = s!.name; l.code = s!.code; l.seq = s!.seq; });
+  const dislike = (id: string) => { if (!readOnly && confirm("Swap this exercise for another one that works the same thing? We won't give you this one again.")) save((x) => { x.dislikedEx = [...new Set([...(x.dislikedEx || []), id])]; }); setOpen(null); };
+  const mins = log.doneAt ? (now - new Date(log.doneAt).getTime()) / 6e4 : 0;
+
+  const row = (x: Item) => {
+    const e = exById(x.id), k = x.id + sel, on = doneEx.has(x.id);
+    return (
+      <div key={k} className={`exrow2 ${on ? "done" : ""}`}>
+        <div className="exline">
+          <button type="button" className="tick2" aria-pressed={on} aria-label={`Mark ${e.n} done`} disabled={sel !== t} onClick={() => tick(x.id)}>{on ? "✓" : ""}</button>
+          <button type="button" className="exmain2" onClick={() => setOpen(open === k ? null : k)}>
+            <b>{e.n}</b><span>{x.sets} × {x.dose}{x.perSide ? " each side" : ""}{x.rest ? ` · rest ${x.rest} s` : ""}</span>
+          </button>
+        </div>
+        {open === k && (
+          <div className="exdetail2">
+            {e.m === "v" ? <video src={mediaUrl(e)} controls loop muted playsInline autoPlay preload="metadata" /> : <img src={mediaUrl(e)} alt={e.n} loading="lazy" />}
+            <ul>{[e.c1, e.c2].filter(Boolean).map((c) => <li key={c}>{c}</li>)}{x.extra.map((c) => <li key={c}><b>{c}</b></li>)}</ul>
+            {e.err && <p className="phelp">Avoid: {e.err}</p>}
+            {e.tgt && <p className="phelp">Target: {e.tgt}{e.tempo ? ` · tempo ${e.tempo}` : ""}</p>}
+            {(e.easy || e.hard) && <p className="phelp">{e.easy ? `Easier: ${e.easy}` : ""}{e.easy && e.hard ? " · " : ""}{e.hard ? `Harder: ${e.hard}` : ""}</p>}
+            <p className="phelp">{[e.eq, e.area, e.q1].filter(Boolean).join(" · ")}</p>
+            {!readOnly && <button type="button" className="plink" onClick={() => dislike(e.id)}>I don&apos;t like this one: swap it</button>}
+          </div>
+        )}
+      </div>
+    );
+  };
+  const block = (title: string, list: Item[]) => list.length ? <><h4 className="exh2">{title}</h4>{list.map(row)}</> : null;
+
+  return (
+    <>
+      <h1 className="phello">My program</h1>
+      <div className="daystrip2">
+        {days.map((d) => { const x = sessions[d]; return (
+          <button key={d} type="button" aria-current={d === sel} onClick={() => { setSel(d); setOpen(null); }}>
+            <span>{dow(d)}</span><b>{+d.slice(8)}</b><i className={x && !x.rest ? `t${x.code}` : ""}>{x ? (x.rest ? "Rest" : x.name.split(" ")[0]) : "Off"}</i>{logs[d]?.done && <em>✓</em>}
+          </button>); })}
+      </div>
+      {s ? (
+        <div className="pcard">
+          <h2 style={{ marginBottom: 4 }}>{s.name} {!s.rest && <small className="pmuted">· about {s.min} min</small>}</h2>
+          {s.notes.map((n) => <p key={n} className="pnote">{n}</p>)}
+          {block("Warm-up", s.warm)}
+          {s.extraBlock && <><h4 className="exh2">{s.extraBlock.name}</h4><div className="rxbox2"><b>{s.extraBlock.rx}</b><p>{s.extraBlock.cue}</p></div></>}
+          {block("Main work", s.main)}
+          {s.intervals && <><h4 className="exh2">Conditioning</h4><div className="rxbox2"><b>{s.intervals.name}: {s.intervals.rx}</b><p>{s.intervals.cue}</p><p className="phelp">{s.intervals.where}</p></div></>}
+          {block("Cool-down", s.cool)}
+          {!s.rest && (sel === t ? (
+            <div style={{ marginTop: 16 }}>
+              <button className={`btn ${log.done ? "btn-ghostd" : "btn-ball"} bigbtn`} disabled={readOnly} onClick={finish}>{log.done ? "Session done ✓ (tap to undo)" : "Mark session done"}</button>
+              {log.done && log.rpe == null && <p className="phelp" style={{ marginTop: 8 }}>{mins < 10 ? `Rate how hard it was in about ${Math.max(1, Math.min(15, Math.ceil(15 - mins)))} min, once you've cooled down (on your Today page).` : "Rate how hard it was on your Today page."}</p>}
+              {log.done && log.rpe != null && <p className="phelp" style={{ marginTop: 8 }}>Rated ✓. Tomorrow&apos;s morning check tells us how your body absorbed it.</p>}
+            </div>
+          ) : sel > t ? <p className="phelp" style={{ marginTop: 12 }}>Preview: this session can still change with your morning checks, soreness and effort ratings.</p> : null)}
+        </div>
+      ) : <div className="pcard"><h3>No fitness on {dow(sel)}</h3><p className="phelp">Rest from fitness, or tennis only. Change your days in My info → Edit my set-up.</p></div>}
+    </>
+  );
+}

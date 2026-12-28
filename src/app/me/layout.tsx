@@ -10,6 +10,7 @@ import { fullName, type Athlete, type AthleteData } from "@/lib/athlete";
 
 const TABS = [
   { path: "/me", label: "Today", icon: "◉" },
+  { path: "/me/program", label: "Program", icon: "▤" },
   { path: "/me/tests", label: "Tests", icon: "◈" },
   { path: "/me/check", label: "Check", icon: "♡" },
   { path: "/me/info", label: "My info", icon: "☰" },
