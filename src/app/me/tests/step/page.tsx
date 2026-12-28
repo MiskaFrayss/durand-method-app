@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePlayer } from "@/components/playerContext";
 import { Stopwatch } from "@/components/Stopwatch";
@@ -19,15 +19,16 @@ export default function TestSteps() {
   const d = a.data || {}, b = d.baseline || {};
   const [sec, setSec] = useState<string | null>(null);
   const [i, setI] = useState(0);
-  const [results, setResults] = useState<Record<string, Result>>(b.results || {});
-  const [skipped, setSkipped] = useState<Record<string, boolean>>(b.skipped || {});
+  // Straight from the player's file: each change saves only the test that changed (never an older copy of everything).
+  const results: Record<string, Result> = b.results || {};
+  const [zoom, setZoom] = useState<string | null>(null);
+  const skipped: Record<string, boolean> = b.skipped || {};
   const [photos, setPhotos] = useState<Record<string, string | null>>({});
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [units, setUnitsState] = useState<Units>(unitsOf(d));
   const [menu, setMenu] = useState(false);
   const [skipAsk, setSkipAsk] = useState(false);
   const [finished, setFinished] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -37,27 +38,20 @@ export default function TestSteps() {
     if (k < 0) k = 0;
     setSec(s); setI(k); // eslint-disable-line react-hooks/set-state-in-effect
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
   function doneOf(t: TestDef) {
     const r = results[t.id]; if (skipped[t.id]) return true; if (!r) return false;
     return t.sides ? r.R !== undefined && r.R !== "" && r.L !== undefined && r.L !== "" : r.x !== undefined && r.x !== "";
   }
-  function persist(r: Record<string, Result>, s: Record<string, boolean>) {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      if (readOnly) return;
-      save((x) => {
-        x.baseline = { status: "in-progress", ...x.baseline, results: r, skipped: s };
-        if (x.baseline.status === "not-started") x.baseline.status = "in-progress";
-      });
-    }, 600);
-  }
   const setVal = (id: string, side: "x" | "R" | "L", v: string) => {
-    const r = { ...results, [id]: { ...results[id], [side]: v === "" ? "" : +v } };
-    const s = { ...skipped }; delete s[id];
-    setResults(r); setSkipped(s); persist(r, s);
-    if (!readOnly) save((x) => { x.baseline = { ...(x.baseline || {}), doneOn: { ...(x.baseline?.doneOn || {}), [id]: new Date().toLocaleDateString("en-CA") } }; });
+    if (readOnly) return;
+    save((x) => {
+      const bl = (x.baseline = { status: "in-progress", ...(x.baseline || {}) });
+      if (bl.status === "not-started") bl.status = "in-progress";
+      bl.results = { ...(bl.results || {}), [id]: { ...(bl.results?.[id] || {}), [side]: v === "" ? "" : +v } };
+      if (bl.skipped?.[id]) { bl.skipped = { ...bl.skipped }; delete bl.skipped[id]; }
+      bl.doneOn = { ...(bl.doneOn || {}), [id]: new Date().toLocaleDateString("en-CA") };
+    });
   };
   const keepPhoto = (id: string, side: "x" | "R" | "L", jpg: string | null) => {
     setPhotos((p) => ({ ...p, [id + side]: jpg }));
@@ -70,9 +64,16 @@ export default function TestSteps() {
     });
   };
   const skip = (id: string, reason: string) => {
-    const s = { ...skipped, [id]: true }; setSkipped(s); persist(results, s); setSkipAsk(false);
-    if (!readOnly) save((x) => { x.baseline = { ...(x.baseline || {}), skipReason: { ...(x.baseline?.skipReason || {}), [id]: reason } }; });
-    next();
+    setSkipAsk(false);
+    if (!readOnly) save((x) => {
+      const bl = (x.baseline = { status: "in-progress", ...(x.baseline || {}) });
+      bl.skipped = { ...(bl.skipped || {}), [id]: true };
+      bl.skipReason = { ...(bl.skipReason || {}), [id]: reason };
+    });
+    next(id);
+  };
+  const unskip = (id: string) => {
+    if (!readOnly) save((x) => { const bl = (x.baseline = { ...(x.baseline || {}) }); const sk = { ...(bl.skipped || {}) }; delete sk[id]; bl.skipped = sk; });
   };
   const setUnits = (u: Units) => { setUnitsState(u); setDraft({}); if (!readOnly) save((x) => { x.profile = { ...(x.profile || {}), units: u }; }); };
 
@@ -80,7 +81,15 @@ export default function TestSteps() {
   const group = TESTS.find((g) => g.sec === sec)!;
   const tests: TestDef[] = group.tests.map((t0) => ({ ...t0, sec }));
   const testsHref = href("/me/tests"), sep = testsHref.includes("?") ? "&" : "?";
-  const next = () => { setSkipAsk(false); setMenu(false); window.scrollTo(0, 0); if (i + 1 < tests.length) setI(i + 1); else setFinished(true); };
+  /* Next = the next test still to do (after this one, then from the top). Nothing left: the section-done screen.
+     So going back for one missed test doesn't walk the player through every test again. */
+  const next = (justSkipped?: string) => {
+    setSkipAsk(false); setMenu(false); window.scrollTo(0, 0);
+    const todo = (k: number) => tests[k].id !== justSkipped && k !== i && !doneOf(tests[k]);
+    const order = [...tests.keys()].slice(i + 1).concat([...tests.keys()].slice(0, i));
+    const k = order.find(todo);
+    if (k === undefined) setFinished(true); else setI(k);
+  };
   const back = () => { setSkipAsk(false); window.scrollTo(0, 0); if (i > 0) setI(i - 1); };
   const go = (k: number) => { setMenu(false); setSkipAsk(false); setFinished(false); setI(k); window.scrollTo(0, 0); };
   const nDone = tests.filter(doneOf).length;
@@ -88,7 +97,7 @@ export default function TestSteps() {
   const menuCard = (
     <div className="pcard steplist">
       <div className="sechead"><p className="eyebrow">{sec} tests · {nDone} of {tests.length} done</p>
-        <button type="button" className="plink" onClick={() => setMenu(false)}>Close</button></div>
+        {!finished && <button type="button" className="plink" onClick={() => setMenu(false)}>Close</button>}</div>
       {tests.map((t, k) => (
         <button key={t.id} type="button" className={k === i && !finished ? "on" : ""} onClick={() => go(k)}>
           <span>{doneOf(t) ? "✓ " : "○ "}{t.name}</span>
@@ -97,6 +106,10 @@ export default function TestSteps() {
       ))}
     </div>
   );
+
+  // The next section with tests still to do (for "Next: Power tests").
+  const allDone = (g2: typeof TESTS[number]) => g2.tests.every((t0) => doneOf({ ...t0, sec: g2.sec } as TestDef));
+  const nextSec = TESTS.find((g2) => g2.sec !== sec && !allDone(g2))?.sec ?? null;
 
   if (finished) {
     const left = tests.filter((t) => !doneOf(t));
@@ -107,7 +120,8 @@ export default function TestSteps() {
         <p className="pmuted" style={{ textAlign: "center", marginBottom: 14 }}>{left.length ? "You can finish the others now or later." : "Your results are saved. Tap a test to retake it."}</p>
         {menuCard}
         {left.length > 0 && <button className="btn btn-ball bigbtn" onClick={() => go(tests.indexOf(left[0]))}>Do the next one: {left[0].name}</button>}
-        <Link className={`btn ${left.length ? "btn-ghostd" : "btn-ball"} bigbtn`} href={`${testsHref}${sep}pick=1`}>Back to my tests</Link>
+        {!left.length && nextSec && <Link className="btn btn-ball bigbtn" href={`${href("/me/tests/step")}${href("/me/tests/step").includes("?") ? "&" : "?"}sec=${encodeURIComponent(nextSec)}`} onClick={() => { setFinished(false); setSec(nextSec); setI(0); }}>Next: {nextSec} tests</Link>}
+        <Link className={`btn ${left.length || nextSec ? "btn-ghostd" : "btn-ball"} bigbtn`} href={testsHref}>{!nextSec && !left.length ? "All tests done: review and submit" : "Back to my tests"}</Link>
       </>
     );
   }
@@ -158,9 +172,24 @@ export default function TestSteps() {
         <span />
       </div>
       {menu && menuCard}
+      {nDone === tests.length && !menu && (
+        <div className="pcard alldone"><b>All {sec} tests are done ✓</b>
+          <button type="button" className="btn btn-ball" onClick={() => { setFinished(true); window.scrollTo(0, 0); }}>Finish {sec}</button></div>
+      )}
 
       <div className="pcard">
-        {g?.img && <img className="camdemo" src={`/tests/${g.img}.jpg`} alt={`${t.name}: how to do it`} />}
+        {g?.img && (
+          <button type="button" className="zoomimg" onClick={() => setZoom(`/tests/${g.img}.jpg`)} aria-label="See the picture full screen">
+            <img className="camdemo" src={`/tests/${g.img}.jpg`} alt={`${t.name}: how to do it`} />
+            <span>⤢ Tap to enlarge</span>
+          </button>
+        )}
+        {zoom && (
+          <div className="zoomwrap" role="dialog" aria-modal="true" onClick={() => setZoom(null)}>
+            <img src={zoom} alt="" />
+            <button type="button" className="btn btn-ball">Close</button>
+          </div>
+        )}
         <h2 style={{ marginTop: 10 }}>{t.name}</h2>
         {g?.need?.length ? <p className="phelp" style={{ marginTop: 4 }}><b>You need:</b> {g.need.map(ut).join(" · ")}</p> : null}
         <ol className="howsteps">{(g?.steps || t.steps).map((s, k) => <li key={k}>{ut(s)}</li>)}</ol>
@@ -175,7 +204,7 @@ export default function TestSteps() {
           )}
         </div>
         {skipped[t.id] ? (
-          <p className="pwarn">Skipped{b.skipReason?.[t.id] ? `: ${String(b.skipReason[t.id]).toLowerCase()}` : ""}. <button type="button" className="plink" onClick={() => { const s = { ...skipped }; delete s[t.id]; setSkipped(s); persist(results, s); }}>Do it after all</button></p>
+          <p className="pwarn">Skipped{b.skipReason?.[t.id] ? `: ${String(b.skipReason[t.id]).toLowerCase()}` : ""}. <button type="button" className="plink" onClick={() => unskip(t.id)}>Do it after all</button></p>
         ) : sides.map((side) => (
           <div key={side} style={{ marginTop: side === "L" ? 16 : 6 }}>
             {side !== "x" && <p className="plabel">{sideName(side)}</p>}
@@ -185,7 +214,12 @@ export default function TestSteps() {
         ))}
       </div>
 
-      <button className="btn btn-ball bigbtn" onClick={next}>{i + 1 < tests.length ? (results[t.id] && Object.values(results[t.id]).some((v) => v !== "" && v != null) || doneOf(t) ? "Next test" : "Skip for now · next test") : "Finish"}</button>
+      <button className="btn btn-ball bigbtn" onClick={() => next()}>{(() => {
+        const others = tests.filter((x) => x.id !== t.id && !doneOf(x)).length;
+        const started = doneOf(t) || (results[t.id] && Object.values(results[t.id]).some((v) => v !== "" && v != null));
+        if (!others) return doneOf(t) ? `Finish ${sec} ✓` : "Leave this one for later · finish";
+        return started ? "Next test" : "Skip for now · next test";
+      })()}</button>
       <div className="pnav">
         <button className="plink" onClick={() => setSkipAsk(!skipAsk)}>I can&apos;t do this one</button>
         {auto && !auto.noCamera && <Link className="plink" href={autoHref}>Try auto-measure (beta)</Link>}

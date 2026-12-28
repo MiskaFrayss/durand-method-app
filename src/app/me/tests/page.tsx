@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePlayer } from "@/components/playerContext";
 import { Stopwatch } from "@/components/Stopwatch";
@@ -14,8 +14,10 @@ export default function Tests() {
   const { a, save, readOnly, href } = usePlayer();
   const d = a.data || {}, b = d.baseline || {};
   const sent = b.status === "submitted" || b.status === "approved";
-  const [results, setResults] = useState<Record<string, Result>>(b.results || {});
-  const [skipped, setSkipped] = useState<Record<string, boolean>>(b.skipped || {});
+  /* Results come straight from the player's file, and every change saves only the test that changed.
+     (Dec 28 bug: a screen saved its whole, older copy of the results and wiped tests entered on another screen.) */
+  const results: Record<string, Result> = b.results || {};
+  const skipped: Record<string, boolean> = b.skipped || {};
   const [open, setOpen] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [units, setUnitsState] = useState<Units>(unitsOf(d));
@@ -30,28 +32,31 @@ export default function Tests() {
     // ?pick=1 (from "Next test" / "Back") lands on the same home screen with the tappable tests.
     if (q.get("hand")) { setMode("hand"); setHandSec(q.get("hand")); setOpen(null); }
   }, []);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  /* Save a moment after the last keystroke. */
-  function persist(r: Record<string, Result>, s: Record<string, boolean>) {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      save((x) => { x.baseline = { status: "in-progress", ...x.baseline, results: r, skipped: s }; if (x.baseline.status === "not-started") x.baseline.status = "in-progress"; });
-    }, 700);
-  }
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-
   const setVal = (id: string, side: "x" | "R" | "L", v: string) => {
-    const r = { ...results, [id]: { ...results[id], [side]: v === "" ? "" : +v } };
-    setResults(r); persist(r, skipped);
+    if (readOnly) return;
+    save((x) => {
+      const bl = (x.baseline = { status: "in-progress", ...(x.baseline || {}) });
+      if (bl.status === "not-started") bl.status = "in-progress";
+      bl.results = { ...(bl.results || {}), [id]: { ...(bl.results?.[id] || {}), [side]: v === "" ? "" : +v } };
+      if (bl.skipped?.[id]) { bl.skipped = { ...bl.skipped }; delete bl.skipped[id]; }
+    });
   };
   const skipWith = (id: string, reason: string) => {
-    const s = { ...skipped, [id]: true }; setSkipped(s); persist(results, s);
-    save((x) => { x.baseline = { ...(x.baseline || {}), skipReason: { ...(x.baseline?.skipReason || {}), [id]: reason } }; });
+    if (readOnly) return;
+    save((x) => {
+      const bl = (x.baseline = { status: "in-progress", ...(x.baseline || {}) });
+      bl.skipped = { ...(bl.skipped || {}), [id]: true };
+      bl.skipReason = { ...(bl.skipReason || {}), [id]: reason };
+    });
   };
   const toggleSkip = (id: string) => {
-    const s = { ...skipped, [id]: !skipped[id] }; if (!s[id]) delete s[id];
-    setSkipped(s); persist(results, s);
+    if (readOnly) return;
+    save((x) => {
+      const bl = (x.baseline = { ...(x.baseline || {}) });
+      const sk = { ...(bl.skipped || {}) };
+      if (sk[id]) delete sk[id]; else sk[id] = true;
+      bl.skipped = sk;
+    });
   };
 
   const view = { ...d, baseline: { ...b, results, skipped } };
@@ -60,8 +65,7 @@ export default function Tests() {
     return t.sides ? r.R !== undefined && r.R !== "" && r.L !== undefined && r.L !== "" : r.x !== undefined && r.x !== ""; };
 
   async function send() {
-    if (timer.current) clearTimeout(timer.current);
-    await save((x) => { x.baseline = { ...x.baseline, results, skipped, status: "submitted", submittedAt: new Date().toISOString() }; });
+    await save((x) => { x.baseline = { ...x.baseline, status: "submitted", submittedAt: new Date().toISOString() }; });
     setConfirm(false);
     window.scrollTo(0, 0);
   }
@@ -137,6 +141,45 @@ export default function Tests() {
     );
   }
 
+  const nIn = (g: (typeof TESTS)[number]) => g.tests.filter((t0) => isDone({ ...t0, sec: g.sec })).length;
+  /* Tests neither done nor skipped: listed in the submit pop-up so the player can say why. */
+  const missing = ALL_TESTS.filter((t) => !isDone(t));
+  const skippedList = ALL_TESTS.filter((t) => skipped[t.id]);
+  const submitBox = confirm && (
+    <div className="dmwrap" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) setConfirm(false); }}>
+      <div className="dmbox">
+        <h2>Submit your results?</h2>
+        {missing.length > 0 ? (
+          <>
+            <p style={{ marginTop: 8 }}><b>{missing.length} test{missing.length > 1 ? "s are" : " is"} missing.</b> Tell Sébastien why, so he plans around it:</p>
+            {missing.map((t) => (
+              <div key={t.id} className="missrow">
+                <span>{t.name}</span>
+                <div className="pchips">{["Injured or it hurts", "No equipment", "No court", "Other"].map((r) => <button key={r} type="button" className="pchip" disabled={readOnly} onClick={() => skipWith(t.id, r)}>{r}</button>)}</div>
+              </div>
+            ))}
+            <p className="phelp" style={{ marginTop: 6 }}>Or close this and do them first.</p>
+          </>
+        ) : skippedList.length ? null : <p style={{ marginTop: 8 }}>All your tests are in. 🎉</p>}
+        {skippedList.length > 0 && (
+          <div style={{ marginTop: 8 }}>
+            <p><b>{skippedList.length} test{skippedList.length > 1 ? "s" : ""} not done:</b></p>
+            <ul className="howsteps" style={{ marginTop: 4 }}>{skippedList.map((t) => <li key={t.id}>{t.name}: {String(b.skipReason?.[t.id] || "skipped").toLowerCase()}</li>)}</ul>
+            <p style={{ marginTop: 6 }}>Submit anyway? We&apos;ll let Sébastien know{skippedList.some((t) => /injur|hurt/i.test(String(b.skipReason?.[t.id] || ""))) ? " you couldn't do it because of an injury" : " why it's missing"}, and he&apos;ll plan around it.</p>
+          </div>
+        )}
+        <div className="pcard" style={{ marginTop: 12 }}>
+          <p className="eyebrow">What happens next</p>
+          <p>Sébastien reviews your results and builds your program. You&apos;ll have it within 48 hours, often sooner, and we&apos;ll let you know as soon as it&apos;s ready.</p>
+        </div>
+        <div className="pnav" style={{ marginTop: 12 }}>
+          <button className="btn btn-ghostd" onClick={() => setConfirm(false)}>Not yet</button>
+          <button className="btn btn-ball" onClick={send} disabled={readOnly}>{missing.length || skippedList.length ? "Submit anyway" : "Submit my results"}</button>
+        </div>
+      </div>
+    </div>
+  );
+
   if (mode === "home") {
     return (
       <>
@@ -148,35 +191,30 @@ export default function Tests() {
             const cardioToday = g.sec === "Cardio" && !dn && g.tests.some((t0) => b.doneOn?.[t0.id] === today);
             const can = !cardioToday && !readOnly; // done ones can be picked too, to redo
             return (
-              <button key={g.sec} type="button" className={`secrow ${dn ? "done" : ""}`} aria-pressed={chosen === g.sec} disabled={!can}
+              <button key={g.sec} type="button" className={`secrow ${dn ? "done" : nIn(g) ? "partial" : ""}`} aria-pressed={chosen === g.sec} disabled={!can}
                 onClick={() => setChosen(chosen === g.sec ? null : g.sec)}>
-                <span>{g.sec}</span><small>{chosen === g.sec ? (dn ? "Selected · redo" : "Selected") : dn ? "✓ Done" : cardioToday ? "Next one tomorrow" : `About ${MIN[g.sec]} min`}</small>
+                <span>{dn ? "✓ " : ""}{g.sec}</span>
+                <small>{chosen === g.sec ? (dn ? "Selected · see or redo" : "Selected") : dn ? "Done" : cardioToday ? "Next one tomorrow" : nIn(g) ? `${nIn(g)} of ${g.tests.length} done` : `About ${MIN[g.sec]} min`}</small>
               </button>
             );
           })}
         </div>
         {readOnly && <p className="pwarn">Read-only: you&apos;re viewing a real player&apos;s app.</p>}
-        {chosen
-          ? <>
-              <Link className="btn btn-ball bigbtn" href={withQ("/me/tests/step", `sec=${encodeURIComponent(chosen)}`)}>{secDone(chosen) ? "See or redo this test" : "Start the test"}</Link>
-              <p style={{ textAlign: "center", marginTop: 8 }}><Link className="plink" href={withQ("/me/tests/camera", `sec=${encodeURIComponent(chosen)}`)}>Or try auto-measure with your camera (beta)</Link></p>
-            </>
-          : left.length > 0
-            ? <button className="btn btn-ball bigbtn" disabled>Tap a test above</button>
-          : confirm
-            ? <div className="pcard"><p><b>Send your results to Sébastien?</b> You can&apos;t change them after sending (you can re-test later).</p>
-                <div className="pnav" style={{ marginTop: 10 }}><button className="btn btn-ghostd" onClick={() => setConfirm(false)}>Not yet</button>
-                  <button className="btn btn-ball" onClick={send} disabled={readOnly}>Send</button></div></div>
-            : <button className="btn btn-ball bigbtn" disabled={readOnly} onClick={() => setConfirm(true)}>Send my results to Sébastien</button>}
+        {chosen ? <>
+            <Link className="btn btn-ball bigbtn" href={withQ("/me/tests/step", `sec=${encodeURIComponent(chosen)}`)}>{secDone(chosen) ? "See or redo this test" : "Start the test"}</Link>
+            <p style={{ textAlign: "center", marginTop: 8 }}><Link className="plink" href={withQ("/me/tests/camera", `sec=${encodeURIComponent(chosen)}`)}>Or try auto-measure with your camera (beta)</Link></p>
+          </>
+          : left.length > 0 && <button className="btn btn-ball bigbtn" disabled>Tap a test above</button>}
+        {(left.length === 0 || done >= 5) && (
+          <div className={`pcard submitcard ${left.length === 0 ? "ready" : ""}`}>
+            <p><b>{left.length === 0 ? "All your tests are in!" : `${done} of ${total} tests done.`}</b> {left.length === 0 ? "Send them to Sébastien and he builds your program." : "Can't do the rest? You can submit now and tell Sébastien why."}</p>
+            <button className={`btn ${left.length === 0 ? "btn-ball" : "btn-ghostd"} bigbtn`} disabled={readOnly} onClick={() => setConfirm(true)}>Submit my test results</button>
+          </div>
+        )}
         <p style={{ textAlign: "center", marginTop: 16 }}>
           <button type="button" className="plink" onClick={() => { setMode("hand"); setHandSec(null); window.scrollTo(0, 0); }}>Enter or edit results by hand</button>
-          {left.length > 0 && done >= 5 && <> · <button type="button" className="plink" onClick={() => setConfirm(true)}>Send what I have</button></>}
         </p>
-        {left.length > 0 && confirm && (
-          <div className="pcard"><p><b>Send your results to Sébastien?</b> {total - done} still to do. You can&apos;t change them after sending.</p>
-            <div className="pnav" style={{ marginTop: 10 }}><button className="btn btn-ghostd" onClick={() => setConfirm(false)}>Not yet</button>
-              <button className="btn btn-ball" onClick={send} disabled={readOnly}>Send</button></div></div>
-        )}
+        {submitBox}
       </>
     );
   }
@@ -263,22 +301,11 @@ export default function Tests() {
       })}
 
       <div className="pcard sendbox">
-        {confirm ? (
-          <>
-            <p><b>Send your results to Sébastien?</b> You can&apos;t change them after sending (you can re-test later).</p>
-            <div className="pnav" style={{ marginTop: 10 }}>
-              <button className="btn btn-ghostd" onClick={() => setConfirm(false)}>Not yet</button>
-              <button className="btn btn-ball" onClick={send} disabled={readOnly}>Send</button>
-            </div>
-          </>
-        ) : (
-          <>
-            <p>{done === total ? "All done. Great work!" : `${total - done} still to do. You can send what you have, but the more tests, the better your program.`}</p>
-            <button className="btn btn-ball" style={{ marginTop: 10 }} disabled={done < 5 || readOnly} onClick={() => setConfirm(true)}>Send my results to Sébastien</button>
-            {done < 5 && <p className="phelp" style={{ marginTop: 6 }}>Do at least 5 tests to send.</p>}
-          </>
-        )}
+        <p>{done === total ? "All done. Great work!" : `${total - done} still to do. You can submit now and tell Sébastien why the others are missing.`}</p>
+        <button className="btn btn-ball" style={{ marginTop: 10 }} disabled={done < 5 || readOnly} onClick={() => setConfirm(true)}>Submit my test results</button>
+        {done < 5 && <p className="phelp" style={{ marginTop: 6 }}>Do at least 5 tests to submit.</p>}
       </div>
+      {submitBox}
     </>
   );
 }

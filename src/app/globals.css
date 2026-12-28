@@ -397,3 +397,18 @@ input[type="range"] { accent-color: var(--ball); width: 100%; }
 .phototimer { margin: 6px 0 12px; }
 .betanote { margin: 6px 0 12px; padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--ball); font-size: 14px; }
 .betanote.small { font-size: 12px; padding: 6px 10px; margin: 0 0 8px; }
+.secstat .secrow.done { color: var(--ok); border-color: var(--ok); background: rgba(80,200,120,.12); }
+.secstat .secrow.done small { color: var(--ok); }
+.secstat .secrow.partial small { color: var(--ball); }
+.submitcard { margin-top: 14px; }
+.submitcard.ready { border: 1.5px solid var(--ball); }
+.missrow { padding: 8px 0; border-top: 1px solid var(--hair); display: grid; gap: 6px; }
+.alldone { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1.5px solid var(--ok); }
+.dmwrap { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; padding: 12px; overflow-y: auto; }
+.dmbox { background: var(--court); color: var(--line); border-radius: 14px; padding: 18px; width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto; }
+@media (min-width: 640px) { .dmwrap { align-items: center; } }
+.camdemo { max-height: 380px; }
+.zoomimg { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.zoomimg span { position: absolute; right: 8px; bottom: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; padding: 3px 8px; border-radius: 99px; }
+.zoomwrap { position: fixed; inset: 0; z-index: 60; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 10px; overflow: auto; }
+.zoomwrap img { max-width: 100%; max-height: 82vh; object-fit: contain; background: #fff; border-radius: 6px; }
