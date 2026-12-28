@@ -51,6 +51,11 @@ export default function PlayerLayout({ children }: { children: ReactNode }) {
     catch { setSaving("error"); }
   }, [readOnly]);
 
+  const setMembership = useCallback((x: Pick<Athlete, "plan" | "status" | "membership">) => {
+    const cur = latest.current; if (!cur) return;
+    const next = { ...cur, ...x }; latest.current = next; setA(next);
+  }, []);
+
   const href = (p: string) => (asId && staff ? `${p}?as=${asId}` : p);
 
   if (!ready || a === undefined) return <div className="papp"><div className="pcenter">Loading…</div></div>;
@@ -72,7 +77,7 @@ export default function PlayerLayout({ children }: { children: ReactNode }) {
 
   const inSetup = path === "/me/start";
   return (
-    <PlayerCtx.Provider value={{ a, save, saving, preview, readOnly, href }}>
+    <PlayerCtx.Provider value={{ a, save, saving, preview, readOnly, href, setMembership }}>
       <div className="papp">
         {preview && (
           <div className="previewbar">

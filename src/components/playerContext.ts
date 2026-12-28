@@ -12,6 +12,8 @@ export interface PlayerData {
   readOnly: boolean;
   /** Link inside the player app (keeps the preview on). */
   href: (path: string) => string;
+  /** Replace plan / status / membership after a membership change made on the server. */
+  setMembership: (x: Pick<Athlete, "plan" | "status" | "membership">) => void;
 }
 export const PlayerCtx = createContext<PlayerData | null>(null);
 export const usePlayer = () => useContext(PlayerCtx)!;

@@ -21,10 +21,17 @@ export interface Athlete {
   last_name: string;
   plan: Plan;
   status: "active" | "paused" | "cancelled" | "waitlist";
+  /** Set only by the server (membership_action): renewsOn, pendingPlan, pausedUntil, cancelAt, startedAt, history. */
+  membership?: Membership;
   is_test: boolean;
   data: AthleteData;
   created_at: string;
   updated_at: string;
+}
+
+export interface Membership {
+  startedAt?: string; renewsOn?: string; pendingPlan?: Plan; pausedUntil?: string; cancelAt?: string;
+  history?: { at: string; action: string; from?: string; to?: string; note?: string; by?: string }[];
 }
 
 export interface Lead {

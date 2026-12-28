@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { usePlayer, WEEK } from "@/components/playerContext";
-import { planLabel } from "@/lib/athlete";
+import { PLAN_INFO, fmtDate } from "@/lib/plans";
 
 export default function MyInfo() {
   const { a, href, preview } = usePlayer();
@@ -25,9 +25,18 @@ export default function MyInfo() {
         <div className="prow"><span>Name</span><span>{[a.first_name || d.contact?.firstName, a.last_name || d.contact?.lastName].filter(Boolean).join(" ") || "–"}</span></div>
         <div className="prow"><span>Email</span><span>{a.email || "–"}</span></div>
         {profile?.role === "parent" && <div className="prow"><span>Signed in as</span><span>Parent ({profile.email})</span></div>}
-        <div className="prow"><span>Plan</span><span>{planLabel(a.plan)}{a.status !== "active" ? ` · ${a.status}` : ""}</span></div>
         <div className="prow"><span>Age</span><span>{d.profile?.age ?? "–"}</span></div>
         <div className="prow"><span>Level</span><span>{d.profile?.level || "–"}</span></div>
+      </div>
+      <div className="pcard">
+        <h3>My program</h3>
+        <div className="prow"><span>Program</span><span><b>{a.plan !== "baseline" && a.status !== "cancelled" ? PLAN_INFO[a.plan].name : "Baseline only"}</b></span></div>
+        <div className="prow"><span>Status</span><span>{a.status === "paused" ? `Paused until ${fmtDate(a.membership?.pausedUntil)}` : a.membership?.cancelAt ? `Cancels ${fmtDate(a.membership.cancelAt)}` : a.status === "cancelled" ? "Cancelled" : a.plan === "baseline" ? "Tests only" : "Active"}</span></div>
+        {a.plan !== "baseline" && a.status === "active" && <div className="prow"><span>Next billing</span><span>{fmtDate(a.membership?.renewsOn)}</span></div>}
+        {a.membership?.pendingPlan && <div className="prow"><span>Change</span><span>{PLAN_INFO[a.membership.pendingPlan].name} from {fmtDate(a.membership.renewsOn)}</span></div>}
+        <Link className={`btn ${a.plan === "baseline" || a.status === "cancelled" ? "btn-ball" : "btn-ghostd"} btn-sm`} style={{ marginTop: 12 }} href={href("/me/plan")}>
+          {a.plan === "baseline" || a.status === "cancelled" ? "Get my program" : "Upgrade, downgrade, pause or cancel"}
+        </Link>
       </div>
       <div className="pcard">
         <h3>Your set-up</h3>

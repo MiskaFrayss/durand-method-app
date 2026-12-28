@@ -419,3 +419,10 @@ input[type="range"] { accent-color: var(--ball); width: 100%; }
 .cardionote { border: 1.5px solid var(--ball); margin-bottom: 14px; }
 .skipwarn { border: 1.5px solid #e08a00; background: rgba(224,138,0,.12); border-radius: 10px; padding: 10px 12px; margin: 0 0 14px; display: grid; gap: 4px; font-size: 14px; }
 .skipwarn small { opacity: .75; }
+.plancard.current { border: 1.5px solid var(--ball); }
+.planhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.planlist { margin: 0 0 12px 18px; font-size: 14px; line-height: 1.6; }
+.planbadge { font-weight: 700; color: var(--ball); }
+.planact { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.okbox { border: 1.5px solid var(--ok); }
+.errbox { border: 1.5px solid #d64545; }

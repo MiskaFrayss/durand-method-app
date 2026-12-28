@@ -158,6 +158,10 @@ function ProfileTab({ a, isAdmin, save }: { a: Athlete; isAdmin: boolean; save: 
             </select>
           </div>
         </div>
+        {(() => { const m = a.membership || {}; const f = (x?: string) => x ? new Date(x).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "–";
+          const bits = [m.renewsOn && a.status === "active" ? `renews ${f(m.renewsOn)}` : "", m.pausedUntil ? `paused until ${f(m.pausedUntil)}` : "", m.pendingPlan ? `switching to ${planLabel(m.pendingPlan)} on ${f(m.renewsOn)}` : "", m.cancelAt ? `⚠ cancels ${f(m.cancelAt)}` : ""].filter(Boolean);
+          const last = m.history?.[m.history.length - 1];
+          return bits.length || last ? <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>Membership: {bits.join(" · ") || "–"}{last ? ` · last change ${f(last.at)}: ${last.action}${last.to ? " → " + planLabel(last.to) : ""} (${last.by || "player"})` : ""}</p> : null; })()}
         {!isAdmin && <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>Only Phil (admin) changes plans. Payments will move this automatically once Stripe is on.</p>}
       </div>
     </div>

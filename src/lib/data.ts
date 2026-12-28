@@ -136,6 +136,28 @@ export async function updateLead(id: string, patch: Partial<Lead>): Promise<void
   need(await supabase.from("leads").update(patch).eq("id", id).select("id"));
 }
 
+/* ---------- memberships (see supabase/membership.sql) ---------- */
+export type MembershipAction = "refresh" | "buy" | "upgrade" | "downgrade" | "undo_downgrade" | "pause" | "resume" | "cancel" | "undo_cancel";
+export async function membershipAction(id: string, action: MembershipAction, plan?: string, months?: number): Promise<Pick<Athlete, "plan" | "status" | "membership">> {
+  if (!supabase) {
+    // Demo: simple local version of the same rules.
+    const a = demoAthletes.find((x) => x.id === id); if (!a) throw new Error("No player file");
+    const m = { ...(a.membership || {}) }; const now = new Date(), month = () => new Date(Date.now() + 30 * 864e5).toISOString();
+    if (action === "buy" || action === "upgrade") { a.plan = plan as Athlete["plan"]; a.status = "active"; if (!m.renewsOn) { m.startedAt = now.toISOString(); m.renewsOn = month(); } delete m.pendingPlan; delete m.cancelAt; }
+    if (action === "downgrade") m.pendingPlan = plan as Athlete["plan"];
+    if (action === "undo_downgrade") delete m.pendingPlan;
+    if (action === "pause") { a.status = "paused"; m.pausedUntil = new Date(Date.now() + (months || 1) * 30 * 864e5).toISOString(); }
+    if (action === "resume") { a.status = "active"; delete m.pausedUntil; m.renewsOn = month(); }
+    if (action === "cancel") m.cancelAt = m.renewsOn;
+    if (action === "undo_cancel") delete m.cancelAt;
+    if (action !== "refresh") m.history = [...(m.history || []), { at: now.toISOString(), action, from: a.plan, to: plan }];
+    a.membership = m; return { plan: a.plan, status: a.status, membership: clone(m) };
+  }
+  const { data, error } = await supabase.rpc("membership_action", { p_athlete: id, p_action: action, p_plan: plan ?? null, p_months: months ?? null });
+  if (error) throw new Error(error.message);
+  return data as Pick<Athlete, "plan" | "status" | "membership">;
+}
+
 /* ---------- settings ---------- */
 export async function getSettings(): Promise<Record<string, unknown>> {
   if (!supabase) return clone(demoSettings);
