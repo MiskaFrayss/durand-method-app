@@ -21,7 +21,7 @@ const fam = (t: TestDef): Fam => {
   if (/km\/h/.test(u)) return "kmh";
   return null;
 };
-const R = (v: number, step: number) => Math.round(v / step) * step;
+const R = (v: number, step: number) => +(Math.round(v / step) * step).toFixed(2);
 
 /** The unit label to show for a test, e.g. "in from wall" / "lb × 10 reps". */
 export function unitLabel(t: TestDef, u: Units) {

@@ -172,6 +172,7 @@ export default function TestSteps() {
         <span />
       </div>
       {menu && menuCard}
+      {sec === "Cardio" && <div className="pcard cardionote"><b>⚠ Cardio tests are hard.</b> Do the court interval and the treadmill on 2 different days so you can give 100% on each.</div>}
       {nDone === tests.length && !menu && (
         <div className="pcard alldone"><b>All {sec} tests are done ✓</b>
           <button type="button" className="btn btn-ball" onClick={() => { setFinished(true); window.scrollTo(0, 0); }}>Finish {sec}</button></div>

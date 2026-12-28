@@ -80,6 +80,16 @@ export type Rating = "pain" | "weak" | "ok" | "strong";
 export const RATING_LABEL: Record<Rating, string> = { pain: "Painful", weak: "Work on it", ok: "OK", strong: "Strength" };
 const RANK: Record<Rating, number> = { pain: 0, weak: 1, ok: 2, strong: 3 };
 
+/** The player's cut-offs for a measured test [work on it below, strength at or above], adjusted for age and sex. */
+export function cutoffs(t: TestDef, d: AthleteData): [number, number] | null {
+  const norm = NORMS[t.id]; if (!norm) return null;
+  let [lo, hi] = norm[sexOf(d) === "F" ? "F" : "M"];
+  let f = SCALED.has(t.id) ? factor(d) : 1;
+  if (t.lowBest || t.id === "tread_speed") f = Math.sqrt(f);
+  if (t.lowBest) { lo /= f; hi /= f; } else { lo *= f; hi *= f; }
+  return [lo, hi];
+}
+
 export function rateOne(t: TestDef, v: unknown, d: AthleteData): Rating | null {
   if (v === "" || v == null || isNaN(+(v as number))) return null;
   const n = +(v as number);

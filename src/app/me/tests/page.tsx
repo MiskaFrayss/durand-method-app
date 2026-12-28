@@ -6,6 +6,8 @@ import { Stopwatch } from "@/components/Stopwatch";
 import { guidedFor } from "@/lib/camtests";
 import { GUIDE } from "@/lib/testGuide";
 import { unitsOf, resultShown, unitLabel, toShown, fromShown, type Units } from "@/lib/units";
+import { supabase } from "@/lib/supabase";
+import { buildReport, INTRO, LEVEL_COLOR } from "@/lib/report";
 import { TESTS, ALL_TESTS, rateTest, resultText, progress, RATING_LABEL, type TestDef, type Result, type Rating } from "@/lib/tests";
 
 const RCLS: Record<Rating, string> = { pain: "r-pain", weak: "r-weak", ok: "r-ok", strong: "r-strong" };
@@ -68,23 +70,51 @@ export default function Tests() {
     await save((x) => { x.baseline = { ...x.baseline, status: "submitted", submittedAt: new Date().toISOString() }; });
     setConfirm(false);
     window.scrollTo(0, 0);
+    // Email the results to the address on file (and the parent's, for juniors). Never blocks the player.
+    try {
+      const tok = (await supabase?.auth.getSession())?.data.session?.access_token;
+      if (!tok) return;
+      const r = await fetch("/api/results-email", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${tok}` }, body: JSON.stringify({ athleteId: a.id }) });
+      const j = await r.json().catch(() => ({}));
+      if (j.sent) save((x) => { x.baseline = { ...x.baseline, resultsEmailedAt: new Date().toISOString(), resultsEmailedTo: j.to }; });
+    } catch { /* the results are in the app either way */ }
   }
 
   /* ---------- after sending: results ---------- */
   if (sent) {
-    const rated = ALL_TESTS.map((t) => ({ t, rt: rateTest(t, d) })).filter((x) => x.rt);
-    const strengths = rated.filter((x) => x.rt!.rating === "strong").map((x) => x.t.name);
-    const work = rated.filter((x) => x.rt!.rating === "weak" || x.rt!.rating === "pain").map((x) => x.t.name);
+    const rep = buildReport(d);
     return (
       <>
         <h1 className="phello">Your Baseline</h1>
         <p className="pmuted" style={{ marginBottom: 16 }}>{b.status === "approved" ? "Reviewed by Sébastien." : "Sent. Sébastien reviews it within 48 hours."}</p>
         {b.status === "approved" && b.coachNote && <div className="pcard"><p className="eyebrow">From Sébastien</p><p className="quote">“{b.coachNote}”</p></div>}
-        <div className="pcard">
-          {strengths.length > 0 && <p><b>Your strengths:</b> {strengths.slice(0, 4).join(", ")}</p>}
-          {work.length > 0 && <p style={{ marginTop: 6 }}><b>To work on:</b> {work.slice(0, 5).join(", ")}</p>}
-          <p className="phelp" style={{ marginTop: 8 }}>Compared with players your age and sex. Ratings are a guide; your program uses all of it.</p>
-        </div>
+        {b.status !== "approved" && <div className="pcard"><p>{INTRO}</p>
+          {b.resultsEmailedAt && <p className="phelp" style={{ marginTop: 6 }}>We also emailed them to {(b.resultsEmailedTo || [a.email]).join(" and ")}.</p>}</div>}
+        {rep.cats.length > 0 && (
+          <div className="pcard">
+            {rep.overall != null && <h3>Overall {rep.overall}/100 <small className="pmuted">· {rep.done} of {rep.total} tests</small></h3>}
+            <p className="phelp" style={{ margin: "4px 0 10px" }}>Scores out of 100, compared with players your age and sex. Green 75+ = strength, yellow 50–74 = OK, red under 50 = to improve.</p>
+            {rep.cats.map((c) => (
+              <div className="catrow" key={c.id}>
+                <span>{c.name}</span>
+                <span className="catbar"><i style={{ width: `${c.score}%`, background: LEVEL_COLOR[c.level] }} /></span>
+                <b style={{ color: LEVEL_COLOR[c.level] }}>{c.score}</b>
+              </div>
+            ))}
+          </div>
+        )}
+        {rep.strengths.length > 0 && <div className="pcard"><p className="eyebrow" style={{ color: LEVEL_COLOR.strength }}>Your strengths</p>
+          {rep.strengths.map((c) => <p key={c.id} style={{ marginTop: 6 }}><b>{c.name} {c.score}</b><br /><span className="phelp">Best: {c.best.join(", ")}. We keep it with about 1 session a week.</span></p>)}</div>}
+        {rep.improve.length > 0 && <div className="pcard"><p className="eyebrow" style={{ color: LEVEL_COLOR.weak }}>Areas to improve</p>
+          {rep.improve.map((c) => <p key={c.id} style={{ marginTop: 6 }}><b>{c.name} {c.score}</b><br /><span className="phelp">Lowest: {c.lowest.join(", ")}. {c.advice}</span></p>)}</div>}
+        {(rep.maintain.length > 0 || rep.sides.length > 0) && <div className="pcard">
+          {rep.maintain.length > 0 && <><p className="eyebrow" style={{ color: LEVEL_COLOR.ok }}>Maintaining your level</p>
+            <p style={{ marginTop: 6 }}>{rep.maintain.map((c) => `${c.name} ${c.score}`).join(" · ")}. Keep your current training.</p></>}
+          {rep.sides.length > 0 && <><p className="eyebrow" style={{ color: LEVEL_COLOR.weak, marginTop: 10 }}>Left / right balance</p>
+            <p style={{ marginTop: 6 }}>{rep.sides.join(" · ")}. We add extra single-side work on the weaker side.</p></>}
+        </div>}
+        {rep.skipped.length > 0 && <p className="phelp" style={{ margin: "0 0 12px" }}>Not done: {rep.skipped.map((x) => `${x.name} (${x.reason.toLowerCase()})`).join(", ")}. Sébastien knows and plans around it.</p>}
+        <h3 style={{ margin: "8px 0" }}>All your results</h3>
         {TESTS.map((g) => {
           const rows = g.tests.map((t0) => ({ ...t0, sec: g.sec })).filter((t) => d.baseline?.results?.[t.id]);
           if (!rows.length) return null;
@@ -184,7 +214,8 @@ export default function Tests() {
     return (
       <>
         <h1 className="phello">{left.length === TESTS.length ? "Let's test you" : left.length ? "Keep going" : "All done"}</h1>
-        <p className="pmuted" style={{ marginBottom: 14 }}>{left.length ? "Do 5 tests, over a couple of days (or more if needed). Keep the two cardio tests for different days so you can give 100%." : "Send them to Sébastien and he builds your program."}</p>
+        <p className="pmuted" style={{ marginBottom: 14 }}>{left.length ? "5 groups of tests, over a couple of days (or more if needed)." : "Send them to Sébastien and he builds your program."}</p>
+        {left.length > 0 && <div className="pcard cardionote"><b>⚠ The 2 cardio tests are hard.</b> Do them on 2 different days so you can give 100% on each.</div>}
         <div className="pcard secstat">
           {TESTS.map((g) => {
             const dn = secDone(g.sec), today = new Date().toLocaleDateString("en-CA");
