@@ -456,3 +456,5 @@ input[type="range"] { accent-color: var(--ball); width: 100%; }
 @media (max-width: 700px) { .cpweek2 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .gearbox { margin-top: 10px; border: 1.5px solid var(--ball); }
 .gearbox .pchip[aria-pressed="true"] { border-color: var(--ball); }
+.exmain2 .grab { color: var(--ball); opacity: 1; font-weight: 600; }
+.grabbox { background: rgba(232,228,74,.1); border-left: 3px solid var(--ball); padding: 6px 10px; border-radius: 6px; }

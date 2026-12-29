@@ -3,6 +3,7 @@
    Saved in the player file (coach.repl, coach.ban, coach.pin): the engine applies them every time. */
 import { useMemo, useState } from "react";
 import type { Athlete } from "@/lib/athlete";
+import { loadFor } from "@/lib/loads";
 import { addDays, dow, engineView, exById, getCat, hasProgram, programReady, sessionFor, today, useCatalog, type Ex, type Item, type SessionLog } from "@/lib/program";
 
 type Save = (fn: (d: Athlete["data"]) => void, l?: string) => void;
@@ -44,11 +45,11 @@ export function CoachProgram({ a, saveData }: { a: Athlete; saveData: Save }) {
 
   const s = sel >= t ? sessionFor(v, sel) : null, P = S[sel];
   const row = (x: Item) => {
-    const e = exById(x.id), orig = Object.keys(c.repl || {}).find((k) => c.repl[k] === x.id);
+    const e = exById(x.id), orig = Object.keys(c.repl || {}).find((k) => c.repl[k] === x.id), ld = loadFor(e, x, v, s?.lv || 0);
     return (
       <div key={x.id}>
         <div className="row" style={{ alignItems: "center" }}>
-          <span>{e.n}{orig && <span className="pill" style={{ marginLeft: 6 }}>replaces {exById(orig).n}</span>}<br /><small className="muted">{x.sets} × {x.dose}{x.perSide ? " each side" : ""} · {e.q1} · {e.area}</small></span>
+          <span>{e.n}{orig && <span className="pill" style={{ marginLeft: 6 }}>replaces {exById(orig).n}</span>}<br /><small className="muted">{x.sets} × {x.dose}{x.perSide ? " each side" : ""} · {e.q1} · {e.area}{ld ? ` · ${ld.text}` : ""}</small></span>
           <span style={{ whiteSpace: "nowrap" }}>
             <button className="btn btn-ghost btn-sm" onClick={() => { setRepFor(repFor === x.id ? null : x.id); setQ(""); }}>Replace</button>{" "}
             <button className="btn btn-ghost btn-sm" onClick={() => remove(x.id)}>Remove</button>

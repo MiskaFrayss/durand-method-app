@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePlayer, EQUIPMENT } from "@/components/playerContext";
+import { loadFor } from "@/lib/loads";
 import { addDays, dow, engineView, exById, hasProgram, mediaUrl, programReady, sessionFor, today, useCatalog, type DayGear, type Item, type SessionLog } from "@/lib/program";
 
 export default function Program() {
@@ -56,19 +57,21 @@ export default function Program() {
   const mins = log.doneAt ? (now - new Date(log.doneAt).getTime()) / 6e4 : 0;
 
   const row = (x: Item) => {
-    const e = exById(x.id), k = x.id + sel, on = doneEx.has(x.id);
+    const e = exById(x.id), k = x.id + sel, on = doneEx.has(x.id), ld = loadFor(e, x, v, s?.lv || 0);
     return (
       <div key={k} className={`exrow2 ${on ? "done" : ""}`}>
         <div className="exline">
           <button type="button" className="tick2" aria-pressed={on} aria-label={`Mark ${e.n} done`} disabled={sel !== t} onClick={() => tick(x.id)}>{on ? "✓" : ""}</button>
           <button type="button" className="exmain2" onClick={() => setOpen(open === k ? null : k)}>
             <b>{e.n}</b><span>{x.sets} × {x.dose}{x.perSide ? " each side" : ""}{x.rest ? ` · rest ${x.rest} s` : ""}</span>
+            {ld && <span className="grab">🏋 {ld.text}</span>}
           </button>
         </div>
         {open === k && (
           <div className="exdetail2">
             {e.m === "v" ? <video src={mediaUrl(e)} controls loop muted playsInline autoPlay preload="metadata" /> : <img src={mediaUrl(e)} alt={e.n} loading="lazy" />}
             <ul>{[e.c1, e.c2].filter(Boolean).map((c) => <li key={c}>{c}</li>)}{x.extra.map((c) => <li key={c}><b>{c}</b></li>)}</ul>
+            {ld && <p className="grabbox"><b>Grab: {ld.text}.</b> {ld.cue}</p>}
             {e.err && <p className="phelp">Avoid: {e.err}</p>}
             {e.tgt && <p className="phelp">Target: {e.tgt}{e.tempo ? ` · tempo ${e.tempo}` : ""}</p>}
             {(e.easy || e.hard) && <p className="phelp">{e.easy ? `Easier: ${e.easy}` : ""}{e.easy && e.hard ? " · " : ""}{e.hard ? `Harder: ${e.hard}` : ""}</p>}

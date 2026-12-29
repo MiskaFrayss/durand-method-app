@@ -6,7 +6,7 @@ import * as E from "./engine.js";
 
 export interface Ex {
   id: string; n: string; q1: string; q2?: string; area: string; eq: string; c1?: string; c2?: string; err?: string; tgt?: string; tempo?: string;
-  easy?: string; hard?: string; m: "v" | "p"; sides?: string; reps?: number; t?: number; rest?: number;
+  easy?: string; hard?: string; load?: string; m: "v" | "p"; sides?: string; reps?: number; t?: number; rest?: number;
 }
 export interface Item { id: string; sets: number; dose: string; perSide: boolean; rest?: number; extra: string[] }
 export interface Session {
