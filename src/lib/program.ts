@@ -61,7 +61,23 @@ export function programReady(a: Athlete) {
   return b.status === "submitted" && !!b.submittedAt && (Date.now() - new Date(b.submittedAt).getTime()) / 36e5 >= 40;
 }
 
-export const sessionFor = (v: AthleteData, date: string): Session | null => E.sessionFor(v, date);
+/** Today-only equipment change (player's "Equipment today" button): full gym, or what they have / don't have that day. */
+export interface DayGear { gym?: boolean; have?: string[]; missing?: string[] }
+export function withGear(v: AthleteData, g?: DayGear): AthleteData {
+  if (!g) return v;
+  const x = { ...v, profile: { ...v.profile }, onboarding: { ...v.onboarding } };
+  if (g.gym) { x.profile.setup = "Full gym access"; return x; }
+  x.profile.setup = undefined; x.profile.equipment = [];
+  x.onboarding.equipment = g.have || [];
+  x.onboarding.noGear = g.missing || [];
+  return x;
+}
+export const sessionFor = (v: AthleteData, date: string): Session | null => {
+  const g = (v.dayGear || {})[date] as DayGear | undefined;
+  const s: Session | null = E.sessionFor(withGear(v, g), date);
+  if (s && g && !s.rest) s.notes = [g.gym ? "Adjusted for today: full gym." : `Adjusted for today's equipment${g.have?.length ? "" : ": bodyweight only"}.`, ...s.notes];
+  return s;
+};
 export const exById = (id: string): Ex => E.exById(id);
 export const today = (): string => E.today();
 export const addDays = (d: string, n: number): string => E.addDays(d, n);

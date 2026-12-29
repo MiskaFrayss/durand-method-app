@@ -3,8 +3,8 @@
    effort rating 15–30 min later, and "I don't like this one" (the engine then picks another that works the same thing). */
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { usePlayer } from "@/components/playerContext";
-import { addDays, dow, engineView, exById, hasProgram, mediaUrl, programReady, sessionFor, today, useCatalog, type Item, type SessionLog } from "@/lib/program";
+import { usePlayer, EQUIPMENT } from "@/components/playerContext";
+import { addDays, dow, engineView, exById, hasProgram, mediaUrl, programReady, sessionFor, today, useCatalog, type DayGear, type Item, type SessionLog } from "@/lib/program";
 
 export default function Program() {
   const { a, save, href, readOnly } = usePlayer();
@@ -14,6 +14,8 @@ export default function Program() {
   const [sel, setSel] = useState(t);
   const [open, setOpen] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [gearOpen, setGearOpen] = useState(false);
+  const [draft, setDraft] = useState<string[]>([]);
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(i); }, []);
 
   const v = useMemo(() => (ready ? engineView(a) : null), [a, ready]);
@@ -38,6 +40,19 @@ export default function Program() {
   const tick = (id: string) => upd((l) => { const L = new Set(l.doneEx || []); if (L.has(id)) L.delete(id); else L.add(id); l.doneEx = [...L]; });
   const finish = () => upd((l) => { if (l.done) { l.done = false; delete l.doneAt; return; } l.done = true; l.doneAt = new Date().toISOString(); l.type = s!.name; l.code = s!.code; l.seq = s!.seq; });
   const dislike = (id: string) => { if (!readOnly && confirm("Swap this exercise for another one that works the same thing? We won't give you this one again.")) save((x) => { x.dislikedEx = [...new Set([...(x.dislikedEx || []), id])]; }); setOpen(null); };
+  // Equipment today: start from today's change if any, else the usual set-up (everything if full gym).
+  const ob = a.data?.onboarding || {}, usualGym = a.data?.profile?.setup === "Full gym access";
+  const usual: string[] = usualGym ? EQUIPMENT : [...new Set([...(ob.equipment || []), "Stick or broom", "Tennis court"])];
+  const gear = (a.data?.dayGear || {})[sel] as DayGear | undefined;
+  const usedToday = new Set(s ? [...s.warm, ...s.main, ...s.cool].map((x) => exById(x.id).eq) : []);
+  const openGear = () => { setDraft(gear?.gym ? EQUIPMENT : gear?.have ? [...gear.have, ...(gear.missing?.includes("Tennis court") ? [] : ["Tennis court"])] : usual); setGearOpen(true); };
+  const setGear = (g: DayGear | null, label?: string) => {
+    if (readOnly) return;
+    save((x) => { const G = { ...(x.dayGear || {}) }; if (g) G[sel] = g; else delete G[sel]; x.dayGear = G;
+      const S2 = { ...(x.sessions || {}) }; if (S2[sel] && !S2[sel].done) { S2[sel] = { ...S2[sel], doneEx: [] }; x.sessions = S2; } });
+    setGearOpen(false); setOpen(null); if (label) window.scrollTo(0, 0);
+  };
+  const applyDraft = () => setGear({ have: draft.filter((x) => x !== "Tennis court"), missing: EQUIPMENT.filter((x) => !draft.includes(x)) }, "x");
   const mins = log.doneAt ? (now - new Date(log.doneAt).getTime()) / 6e4 : 0;
 
   const row = (x: Item) => {
@@ -84,8 +99,33 @@ export default function Program() {
           {block("Main work", s.main)}
           {s.intervals && <><h4 className="exh2">Conditioning</h4><div className="rxbox2"><b>{s.intervals.name}: {s.intervals.rx}</b><p>{s.intervals.cue}</p><p className="phelp">{s.intervals.where}</p></div></>}
           {block("Cool-down", s.cool)}
-          {!s.rest && (sel === t ? (
+          {!s.rest && sel >= t && !log.done && (
             <div style={{ marginTop: 16 }}>
+              <button className="btn btn-ghostd bigbtn" disabled={readOnly} onClick={() => (gearOpen ? setGearOpen(false) : openGear())}>🏋 {gear ? "Equipment changed for this day · edit" : "Different equipment today?"}</button>
+              {gear && !gearOpen && <p style={{ textAlign: "center", marginTop: 6 }}><button className="plink" disabled={readOnly} onClick={() => setGear(null)}>Back to my usual set-up</button></p>}
+              {gearOpen && (
+                <div className="pcard gearbox">
+                  <p><b>What do you have {sel === t ? "today" : `on ${dow(sel)}`}?</b> Untick what you don&apos;t have, tick anything extra. Your session is rebuilt for this day only.</p>
+                  <div className="planact" style={{ margin: "10px 0" }}>
+                    <button className="btn btn-ball btn-sm" onClick={() => setGear({ gym: true }, "x")}>Full gym {sel === t ? "today" : "that day"}</button>
+                    <button className="btn btn-ghostd btn-sm" onClick={() => setDraft([])}>Bodyweight only</button>
+                    <button className="btn btn-ghostd btn-sm" onClick={() => setDraft(usual)}>My usual set-up</button>
+                  </div>
+                  <div className="pchips">{EQUIPMENT.map((e) => (
+                    <button key={e} type="button" className="pchip" aria-pressed={draft.includes(e)} onClick={() => setDraft(draft.includes(e) ? draft.filter((x) => x !== e) : [...draft, e])}>
+                      {draft.includes(e) ? "✓ " : ""}{e}{usedToday.has(e) ? " •" : ""}
+                    </button>))}</div>
+                  <p className="phelp" style={{ marginTop: 6 }}>• = used in this session.</p>
+                  <div className="pnav" style={{ marginTop: 10 }}>
+                    <button className="btn btn-ghostd" onClick={() => setGearOpen(false)}>Cancel</button>
+                    <button className="btn btn-ball" onClick={applyDraft}>Update my session</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          {!s.rest && (sel === t ? (
+            <div style={{ marginTop: 10 }}>
               <button className={`btn ${log.done ? "btn-ghostd" : "btn-ball"} bigbtn`} disabled={readOnly} onClick={finish}>{log.done ? "Session done ✓ (tap to undo)" : "Mark session done"}</button>
               {log.done && log.rpe == null && <p className="phelp" style={{ marginTop: 8 }}>{mins < 10 ? `Rate how hard it was in about ${Math.max(1, Math.min(15, Math.ceil(15 - mins)))} min, once you've cooled down (on your Today page).` : "Rate how hard it was on your Today page."}</p>}
               {log.done && log.rpe != null && <p className="phelp" style={{ marginTop: 8 }}>Rated ✓. Tomorrow&apos;s morning check tells us how your body absorbed it.</p>}

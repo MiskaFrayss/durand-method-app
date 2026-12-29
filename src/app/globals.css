@@ -454,3 +454,5 @@ input[type="range"] { accent-color: var(--ball); width: 100%; }
 .cpday2 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cpday2 small { opacity: .65; }
 .cpday2[aria-pressed="true"] { outline: 2px solid var(--ball, #e8e44a); } .cpday2.ok { border-color: #2e9d5b; }
 @media (max-width: 700px) { .cpweek2 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.gearbox { margin-top: 10px; border: 1.5px solid var(--ball); }
+.gearbox .pchip[aria-pressed="true"] { border-color: var(--ball); }

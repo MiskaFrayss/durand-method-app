@@ -232,6 +232,7 @@ function have(a){
   const s=new Set(["None (bodyweight)","Tennis court","Stick or broom","Towel"]);
   (p.equipment||[]).forEach(x=>s.add(x)); (ob.equipment||[]).forEach(x=>s.add(x));
   if(s.has("Mini hurdles"))s.add("Cones or agility ladder");
+  (ob.noGear||[]).forEach(x=>s.delete(x)); // today-only: things the player said they don't have (incl. "Tennis court", "Stick or broom")
   return s;
 }
 function levelCap(a){const lv=String((a.level||{}).summary||"");if(ageOf(a)<12)return 1;if(/beginner|NTRP [12]|UTR [1-3]\b/i.test(lv))return 2;return 3;}
@@ -486,9 +487,9 @@ function sessionFor(a,date){
   const noBulk=(ob.dislikes||[]).includes("Getting bulky");
   const areaOk=e=>e.blk!=="Main work"||!focus||(focus==="upper"?UPPER_AREAS.includes(e.area):focus==="lower"?LOWER_AREAS.includes(e.area)||e.area==="Full body":true);
   const pick=(blk,fits,n,used,groups)=>{
-    const c=pool.filter(e=>!used.has(e.id)&&(!e.grp||!groups.has(e.grp))&&(!blk||e.blk===blk)&&(!fits||String(e.types||"").split(", ").some(x=>fits.includes(x)))&&!(taper&&e.int==="Hard")&&areaOk(e)&&!(type==="K"&&(e.imp==="High"||e.imp==="Medium"||["Barbell","Gym machine","Bench"].includes(e.eq))))
+    const c=pool.filter(e=>!used.has(e.id)&&!used.has('n:'+e.n)&&(!e.grp||!groups.has(e.grp))&&(!blk||e.blk===blk)&&(!fits||String(e.types||"").split(", ").some(x=>fits.includes(x)))&&!(taper&&e.int==="Hard")&&areaOk(e)&&!(type==="K"&&(e.imp==="High"||e.imp==="Medium"||["Barbell","Gym machine","Bench"].includes(e.eq))))
       .map(e=>({e,s:scoreEx(e,a,weak,ctx)+(likes.some(f=>f(e))?(keepInt?3:1.5):0)+((parseInt(e.id.slice(3))*7+wkno*13+seq*5)%11)*.15})).sort((x,y)=>y.s-x.s);
-    const out=[]; for(const x of c){ if(out.length>=n)break; if(x.e.grp&&groups.has(x.e.grp))continue; out.push(x.e); used.add(x.e.id); if(x.e.grp)groups.add(x.e.grp);} return out;};
+    const out=[]; for(const x of c){ if(out.length>=n)break; if(x.e.grp&&groups.has(x.e.grp))continue; if(used.has('n:'+x.e.n))continue; out.push(x.e); used.add(x.e.id); used.add('n:'+x.e.n); if(x.e.grp)groups.add(x.e.grp);} return out;};
   const used=new Set(), groups=new Set();
   const warm=T.warm.length?pick("Warm-up",T.warm,nWarm,used,groups):[];
   const fits=focus==="cardio"?["Conditioning"]:focus==="speed"?["Speed"]:T.fit;
