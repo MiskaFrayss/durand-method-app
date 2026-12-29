@@ -73,6 +73,7 @@ export default function Program() {
             <ul>{[e.c1, e.c2].filter(Boolean).map((c) => <li key={c}>{c}</li>)}{x.extra.map((c) => <li key={c}><b>{c}</b></li>)}</ul>
             {ld && <p className="grabbox"><b>Grab: {ld.text}.</b> {ld.cue}</p>}
             {e.err && <p className="phelp">Avoid: {e.err}</p>}
+            {/* TEST ONLY (Phil, Dec 28): remove the "Target: RPE…" line and the equipment · area · quality line below before the final app. */}
             {e.tgt && <p className="phelp">Target: {e.tgt}{e.tempo ? ` · tempo ${e.tempo}` : ""}</p>}
             {(e.easy || e.hard) && <p className="phelp">{e.easy ? `Easier: ${e.easy}` : ""}{e.easy && e.hard ? " · " : ""}{e.hard ? `Harder: ${e.hard}` : ""}</p>}
             <p className="phelp">{[e.eq, e.area, e.q1].filter(Boolean).join(" · ")}</p>
