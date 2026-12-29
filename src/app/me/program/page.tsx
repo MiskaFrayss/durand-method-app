@@ -105,15 +105,15 @@ export default function Program() {
           {block("Cool-down", s.cool)}
           {!s.rest && sel >= t && !log.done && (
             <div style={{ marginTop: 16 }}>
-              <button className="btn btn-ghostd bigbtn" disabled={readOnly} onClick={() => (gearOpen ? setGearOpen(false) : openGear())}>🏋 {gear ? "Equipment changed for this day · edit" : "Different equipment today?"}</button>
-              {gear && !gearOpen && <p style={{ textAlign: "center", marginTop: 6 }}><button className="plink" disabled={readOnly} onClick={() => setGear(null)}>Back to my usual set-up</button></p>}
+              <button className="btn btn-ghostd bigbtn" disabled={readOnly} onClick={() => (gearOpen ? setGearOpen(false) : openGear())}>🏋 {gear ? "Equipment changed · edit" : "Other equipment today?"}</button>
+              {gear && !gearOpen && <p style={{ textAlign: "center", marginTop: 6 }}><button className="plink" disabled={readOnly} onClick={() => setGear(null)}>Back to my usual equipment</button></p>}
               {gearOpen && (
                 <div className="pcard gearbox">
-                  <p><b>What do you have {sel === t ? "today" : `on ${dow(sel)}`}?</b> Untick what you don&apos;t have, tick anything extra. Your session is rebuilt for this day only.</p>
+                  <p><b>What do you have {sel === t ? "today" : `on ${dow(sel)}`}?</b> Untick what&apos;s missing, tick what&apos;s extra. Only this session changes.</p>
                   <div className="planact" style={{ margin: "10px 0" }}>
-                    <button className="btn btn-ball btn-sm" onClick={() => setGear({ gym: true }, "x")}>Full gym {sel === t ? "today" : "that day"}</button>
+                    <button className="btn btn-ball btn-sm" onClick={() => setGear({ gym: true }, "x")}>Full gym</button>
                     <button className="btn btn-ghostd btn-sm" onClick={() => setDraft([])}>Bodyweight only</button>
-                    <button className="btn btn-ghostd btn-sm" onClick={() => setDraft(usual)}>My usual set-up</button>
+                    <button className="btn btn-ghostd btn-sm" onClick={() => setDraft(usual)}>My usual</button>
                   </div>
                   <div className="pchips">{EQUIPMENT.map((e) => (
                     <button key={e} type="button" className="pchip" aria-pressed={draft.includes(e)} onClick={() => setDraft(draft.includes(e) ? draft.filter((x) => x !== e) : [...draft, e])}>
