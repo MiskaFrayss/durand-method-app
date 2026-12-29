@@ -23,11 +23,12 @@ export default function Program() {
   const sessions = useMemo(() => (v ? Object.fromEntries(days.map((d) => [d, sessionFor(v, d)])) : {}), [v, days]);
   const logs = (a.data?.sessions || {}) as Record<string, SessionLog>;
 
-  if (!hasProgram(a)) return (
+  const custom = a.data?.customProgram as { title: string; note?: string; rules?: string[] } | undefined;
+  if (!hasProgram(a) && !custom) return (
     <div className="pcard"><h2>Your program</h2><p style={{ margin: "8px 0 12px" }}>Rally, Match Play and Tour give you weekly sessions built by Sébastien from your tests, courts and calendar.</p>
       <Link className="btn btn-ball" href={href("/me/plan")}>Choose a program</Link></div>
   );
-  if (!programReady(a)) {
+  if (!programReady(a) && !custom) {
     const st = a.data?.baseline?.status;
     return <div className="pcard"><h2>{st === "submitted" ? "Sébastien is building your program" : "Your program starts after your tests"}</h2>
       <p style={{ margin: "8px 0 12px" }}>{st === "submitted" ? "Your first week arrives within 48 hours of sending your tests, often sooner." : "Do your Baseline tests and send them: Sébastien builds your first week from them within 48 hours."}</p>
@@ -57,7 +58,7 @@ export default function Program() {
   const mins = log.doneAt ? (now - new Date(log.doneAt).getTime()) / 6e4 : 0;
 
   const row = (x: Item) => {
-    const e = exById(x.id), k = x.id + sel, on = doneEx.has(x.id), ld = loadFor(e, x, v, s?.lv || 0);
+    const e = exById(x.id), k = x.id + sel, on = doneEx.has(x.id), ld = x.load ? { text: x.load, cue: "Last 2 reps should feel like work but never painful." } : loadFor(e, x, v, s?.lv || 0);
     return (
       <div key={k} className={`exrow2 ${on ? "done" : ""}`}>
         <div className="exline">
@@ -69,15 +70,15 @@ export default function Program() {
         </div>
         {open === k && (
           <div className="exdetail2">
-            {e.m === "v" ? <video src={mediaUrl(e)} controls loop muted playsInline autoPlay preload="metadata" /> : <img src={mediaUrl(e)} alt={e.n} loading="lazy" />}
-            <ul>{[e.c1, e.c2].filter(Boolean).map((c) => <li key={c}>{c}</li>)}{x.extra.map((c) => <li key={c}><b>{c}</b></li>)}</ul>
+            {e.m === "v" ? <video src={mediaUrl(e)} controls loop muted playsInline autoPlay preload="metadata" /> : e.m === "p" ? <img src={mediaUrl(e)} alt={e.n} loading="lazy" /> : null}
+            <ul>{(x.ownCues ? [] : [e.c1, e.c2]).filter(Boolean).map((c) => <li key={c}>{c}</li>)}{x.extra.map((c) => <li key={c}>{x.ownCues ? c : <b>{c}</b>}</li>)}</ul>
             {ld && <p className="grabbox"><b>Grab: {ld.text}.</b> {ld.cue}</p>}
             {e.err && <p className="phelp">Avoid: {e.err}</p>}
             {/* TEST ONLY (Phil, Dec 28): remove the "Target: RPE…" line and the equipment · area · quality line below before the final app. */}
             {e.tgt && <p className="phelp">Target: {e.tgt}{e.tempo ? ` · tempo ${e.tempo}` : ""}</p>}
             {(e.easy || e.hard) && <p className="phelp">{e.easy ? `Easier: ${e.easy}` : ""}{e.easy && e.hard ? " · " : ""}{e.hard ? `Harder: ${e.hard}` : ""}</p>}
             <p className="phelp">{[e.eq, e.area, e.q1].filter(Boolean).join(" · ")}</p>
-            {!readOnly && <button type="button" className="plink" onClick={() => dislike(e.id)}>I don&apos;t like this one: swap it</button>}
+            {!readOnly && !custom && <button type="button" className="plink" onClick={() => dislike(e.id)}>I don&apos;t like this one: swap it</button>}
           </div>
         )}
       </div>
@@ -87,7 +88,14 @@ export default function Program() {
 
   return (
     <>
-      <h1 className="phello">My program</h1>
+      <h1 className="phello">{custom ? custom.title : "My program"}</h1>
+      {custom && (
+        <details className="pcard rules">
+          <summary><b>How to use this program</b> (read once)</summary>
+          {custom.note && <p style={{ marginTop: 8 }}>{custom.note}</p>}
+          <ul>{(custom.rules || []).map((r) => <li key={r}>{r}</li>)}</ul>
+        </details>
+      )}
       <div className="daystrip2">
         {days.map((d) => { const x = sessions[d]; return (
           <button key={d} type="button" aria-current={d === sel} onClick={() => { setSel(d); setOpen(null); }}>
@@ -103,7 +111,7 @@ export default function Program() {
           {block("Main work", s.main)}
           {s.intervals && <><h4 className="exh2">Conditioning</h4><div className="rxbox2"><b>{s.intervals.name}: {s.intervals.rx}</b><p>{s.intervals.cue}</p><p className="phelp">{s.intervals.where}</p></div></>}
           {block("Cool-down", s.cool)}
-          {!s.rest && sel >= t && !log.done && (
+          {!s.rest && sel >= t && !log.done && !custom && (
             <div style={{ marginTop: 16 }}>
               <button className="btn btn-ghostd bigbtn" disabled={readOnly} onClick={() => (gearOpen ? setGearOpen(false) : openGear())}>🏋 {gear ? "Equipment changed · edit" : "Other equipment today?"}</button>
               {gear && !gearOpen && <p style={{ textAlign: "center", marginTop: 6 }}><button className="plink" disabled={readOnly} onClick={() => setGear(null)}>Back to my usual equipment</button></p>}

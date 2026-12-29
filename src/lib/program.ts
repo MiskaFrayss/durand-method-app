@@ -8,7 +8,7 @@ export interface Ex {
   id: string; n: string; q1: string; q2?: string; area: string; eq: string; c1?: string; c2?: string; err?: string; tgt?: string; tempo?: string;
   easy?: string; hard?: string; load?: string; m: "v" | "p"; sides?: string; reps?: number; t?: number; rest?: number;
 }
-export interface Item { id: string; sets: number; dose: string; perSide: boolean; rest?: number; extra: string[] }
+export interface Item { id: string; sets: number; dose: string; perSide: boolean; rest?: number; extra: string[]; ownCues?: boolean; load?: string }
 export interface Session {
   date: string; seq: number; type: string; code: string; name: string; notes: string[]; warm: Item[]; main: Item[]; cool: Item[]; min: number; lv: number;
   rest?: boolean; intervals?: { name: string; rx: string; cue: string; where: string }; extraBlock?: { name: string; rx: string; cue: string };
@@ -72,13 +72,48 @@ export function withGear(v: AthleteData, g?: DayGear): AthleteData {
   x.onboarding.noGear = g.missing || [];
   return x;
 }
+/* Custom program written for one player (e.g. Phil's shoulder rehab, Dec 28): phases by week, a daily routine,
+   strength days and tennis days. When data.customProgram exists it replaces the engine for that player. */
+interface CItem { id?: string; name?: string; sets: number; dose: string; perSide?: boolean; rest?: number; cue?: string[]; load?: string }
+interface CBlock { name: string; min: number; items: CItem[] }
+interface CPhase { name: string; weeks: [number, number]; goal: string; mob: CBlock; str: CBlock; tennis?: { name: string; min: number; text: string[] } }
+export interface CustomProgram { title: string; start: string; strDays: string[]; tennisDays?: string[]; note?: string; rules?: string[]; phases: CPhase[] }
+const slug = (n: string) => "C-" + n.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+const toItem = (c: CItem): Item => {
+  let id = c.id || "";
+  if (!id) { id = slug(c.name || "exercise"); if (!customEx.has(id)) customEx.set(id, { id, n: c.name || "Exercise", q1: "", area: "", eq: "" } as unknown as Ex); }
+  return { id, sets: c.sets, dose: c.dose, perSide: !!c.perSide, rest: c.rest, extra: c.cue || [], ownCues: true, load: c.load };
+};
+export function customPhase(cp: CustomProgram, date: string) {
+  const days = Math.floor((new Date(date + "T12:00:00").getTime() - new Date(cp.start + "T12:00:00").getTime()) / 864e5);
+  if (days < 0) return null;
+  const week = Math.floor(days / 7) + 1;
+  const ph = cp.phases.find((p) => week >= p.weeks[0] && week <= p.weeks[1]) || cp.phases[cp.phases.length - 1];
+  return { week, ph, last: cp.phases[cp.phases.length - 1].weeks[1] };
+}
+function customSession(cp: CustomProgram, date: string): Session | null {
+  const x = customPhase(cp, date); if (!x) return null;
+  const d = E.dow(date), str = cp.strDays.includes(d), ten = (cp.tennisDays || []).includes(d) && x.ph.tennis && x.ph.tennis.min > 0;
+  const warm = x.ph.mob.items.map(toItem), main = str ? x.ph.str.items.map(toItem) : [];
+  const notes = [`${x.ph.name} · week ${Math.min(x.week, x.last)} of ${x.last}${x.week > x.last ? " (keep going 2× a week)" : ""}. ${x.ph.goal}`];
+  if (x.ph.tennis && (!ten)) notes.push(`${x.ph.tennis.name}. ${x.ph.tennis.text[0]}`);
+  return {
+    date, seq: 0, type: str ? "S" : "M", code: str ? "S" : "M", lv: 0,
+    name: str ? x.ph.str.name : ten ? `Mobility + ${x.ph.tennis!.name.toLowerCase()}` : x.ph.mob.name,
+    notes, warm, main, cool: [], min: x.ph.mob.min + (str ? x.ph.str.min : 0),
+    extraBlock: ten ? { name: x.ph.tennis!.name, rx: x.ph.tennis!.text[0], cue: x.ph.tennis!.text.slice(1).join(" ") } : undefined,
+  };
+}
+
 export const sessionFor = (v: AthleteData, date: string): Session | null => {
+  if (v.customProgram) return customSession(v.customProgram as CustomProgram, date);
   const g = (v.dayGear || {})[date] as DayGear | undefined;
   const s: Session | null = E.sessionFor(withGear(v, g), date);
   if (s && g && !s.rest) s.notes = [g.gym ? "Adjusted for today: full gym." : `Adjusted for today's equipment${g.have?.length ? "" : ": bodyweight only"}.`, ...s.notes];
   return s;
 };
-export const exById = (id: string): Ex => E.exById(id);
+const customEx = new Map<string, Ex>();
+export const exById = (id: string): Ex => customEx.get(id) || E.exById(id);
 export const today = (): string => E.today();
 export const addDays = (d: string, n: number): string => E.addDays(d, n);
 export const dow = (d: string): string => E.dow(d);

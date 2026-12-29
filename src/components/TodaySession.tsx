@@ -12,8 +12,10 @@ export function TodaySession() {
   const [now, setNow] = useState(() => Date.now());
   const [rpe, setRpe] = useState<number | null>(null);
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(i); }, []);
-  const v = useMemo(() => (ready && hasProgram(a) && programReady(a) ? engineView(a) : null), [a, ready]);
-  if (!hasProgram(a) || !programReady(a)) return null;
+  const custom = !!a.data?.customProgram;
+  const on = custom || (hasProgram(a) && programReady(a));
+  const v = useMemo(() => (ready && on ? engineView(a) : null), [a, ready, on]);
+  if (!on) return null;
   if (!v) return <div className="tile"><p className="eyebrow">Today</p><p className="pmuted">Loading your session…</p></div>;
 
   const S = (a.data?.sessions || {}) as Record<string, SessionLog>;
