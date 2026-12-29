@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePlayer } from "@/components/playerContext";
-import { addDays, dow, engineView, hasProgram, programReady, sessionFor, today, useCatalog, type SessionLog } from "@/lib/program";
+import { addDays, dow, engineView, hasProgram, programReady, sessionFor, customSessionFor, today, useCatalog, type SessionLog } from "@/lib/program";
 
 export function TodaySession() {
   const { a, href, save, readOnly } = usePlayer();
@@ -13,16 +13,18 @@ export function TodaySession() {
   const [rpe, setRpe] = useState<number | null>(null);
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(i); }, []);
   const custom = !!a.data?.customProgram;
-  const on = custom || (hasProgram(a) && programReady(a));
+  const mainOn = hasProgram(a) && programReady(a);
+  const on = custom || mainOn;
   const v = useMemo(() => (ready && on ? engineView(a) : null), [a, ready, on]);
   if (!on) return null;
   if (!v) return <div className="tile"><p className="eyebrow">Today</p><p className="pmuted">Loading your session…</p></div>;
 
   const S = (a.data?.sessions || {}) as Record<string, SessionLog>;
   const toRate = Object.keys(S).filter((k) => S[k].done && S[k].rpe == null && S[k].doneAt && now - new Date(S[k].doneAt!).getTime() < 24 * 36e5).sort().pop();
-  const s = sessionFor(v, t);
+  const s = mainOn ? sessionFor(v, t) : null;
+  const r = custom ? customSessionFor(v, t) : null, R = (a.data?.rehabLogs || {}) as Record<string, SessionLog>;
   let nextDay: string | null = null;
-  if (!s) for (let k = 1; k <= 7; k++) { const d = addDays(t, k); if (sessionFor(v, d)) { nextDay = d; break; } }
+  if (!s && mainOn) for (let k = 1; k <= 7; k++) { const d = addDays(t, k); if (sessionFor(v, d)) { nextDay = d; break; } }
   const mins = toRate ? (now - new Date(S[toRate].doneAt!).getTime()) / 6e4 : 0;
 
   return (
@@ -38,7 +40,15 @@ export function TodaySession() {
             onClick={() => save((x) => { x.sessions = { ...x.sessions, [toRate]: { ...x.sessions[toRate], rpe, ratedAt: new Date().toISOString() } }; })}>Save</button>
         </div>
       ))}
-      <div className="tile hot wide">
+      {r && (
+        <div className="tile hot wide">
+          <p className="eyebrow">{a.data.customProgram.title} · {dow(t)}</p>
+          <h3>{r.name} · about {r.min} min</h3>
+          <p>{R[t]?.done ? "Done ✓ Great work." : `${r.warm.length + r.main.length} exercises. ${r.notes[0]}`}</p>
+          <Link className="btn btn-ball btn-sm" href={href("/me/program?tab=rehab")}>{R[t]?.done ? "See my week" : "Open"}</Link>
+        </div>
+      )}
+      {mainOn && <div className="tile hot wide">
         <p className="eyebrow">Today · {dow(t)}</p>
         {s ? <>
           <h3>{s.rest ? s.name : `${s.name} · about ${s.min} min`}</h3>
@@ -49,7 +59,7 @@ export function TodaySession() {
           <p>{nextDay ? `Next session: ${dow(nextDay)} ${nextDay.slice(5)}.` : "Rest day."} Tennis only, or rest.</p>
           <Link className="btn btn-ghostd btn-sm" href={href("/me/program")}>See my week</Link>
         </>}
-      </div>
+      </div>}
     </>
   );
 }

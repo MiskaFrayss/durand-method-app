@@ -57,7 +57,7 @@ export default function PlayerLayout({ children }: { children: ReactNode }) {
     const next = { ...cur, ...x }; latest.current = next; setA(next);
   }, []);
 
-  const href = (p: string) => (asId && staff ? `${p}?as=${asId}` : p);
+  const href = (p: string) => (asId && staff ? `${p}${p.includes("?") ? "&" : "?"}as=${asId}` : p);
 
   if (!ready || a === undefined) return <div className="papp"><div className="pcenter">Loading…</div></div>;
 

@@ -459,3 +459,6 @@ input[type="range"] { accent-color: var(--ball); width: 100%; }
 .exmain2 .grab { color: var(--ball); opacity: 1; font-weight: 600; }
 .grabbox { background: rgba(232,228,74,.1); border-left: 3px solid var(--ball); padding: 6px 10px; border-radius: 6px; }
 .rules summary { cursor: pointer; } .rules ul { margin: 8px 0 0 18px; display: grid; gap: 6px; font-size: 14px; }
+.progtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--court); border: 1px solid var(--hair); border-radius: 12px; padding: 4px; margin-bottom: 12px; }
+.progtabs button { background: none; border: 0; color: var(--line); padding: 8px; border-radius: 9px; font-weight: 700; font-size: 14px; }
+.progtabs button[aria-selected="true"] { background: var(--ball); color: var(--navy, #162135); }

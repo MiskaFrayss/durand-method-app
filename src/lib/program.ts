@@ -105,8 +105,9 @@ function customSession(cp: CustomProgram, date: string): Session | null {
   };
 }
 
+/** The player's own extra program (shown as a second tab next to the main program). */
+export const customSessionFor = (v: AthleteData, date: string): Session | null => v.customProgram ? customSession(v.customProgram as CustomProgram, date) : null;
 export const sessionFor = (v: AthleteData, date: string): Session | null => {
-  if (v.customProgram) return customSession(v.customProgram as CustomProgram, date);
   const g = (v.dayGear || {})[date] as DayGear | undefined;
   const s: Session | null = E.sessionFor(withGear(v, g), date);
   if (s && g && !s.rest) s.notes = [g.gym ? "Adjusted for today: full gym." : `Adjusted for today's equipment${g.have?.length ? "" : ": bodyweight only"}.`, ...s.notes];

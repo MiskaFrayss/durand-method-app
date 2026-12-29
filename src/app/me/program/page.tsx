@@ -2,10 +2,11 @@
 /* My program: the 7 days ahead, today's session with a photo or video for every exercise, ticks, "session done",
    effort rating 15–30 min later, and "I don't like this one" (the engine then picks another that works the same thing). */
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { usePlayer, EQUIPMENT } from "@/components/playerContext";
 import { loadFor } from "@/lib/loads";
-import { addDays, dow, engineView, exById, hasProgram, mediaUrl, programReady, sessionFor, today, useCatalog, type DayGear, type Item, type SessionLog } from "@/lib/program";
+import { addDays, dow, engineView, exById, hasProgram, mediaUrl, programReady, sessionFor, customSessionFor, today, useCatalog, type DayGear, type Item, type SessionLog } from "@/lib/program";
 
 export default function Program() {
   const { a, save, href, readOnly } = usePlayer();
@@ -17,13 +18,17 @@ export default function Program() {
   const [now, setNow] = useState(() => Date.now());
   const [gearOpen, setGearOpen] = useState(false);
   const [draft, setDraft] = useState<string[]>([]);
+  const sp = useSearchParams();
+  const [tab, setTab] = useState<"main" | "rehab">(sp.get("tab") === "rehab" ? "rehab" : "main");
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(i); }, []);
 
-  const v = useMemo(() => (ready ? engineView(a) : null), [a, ready]);
-  const sessions = useMemo(() => (v ? Object.fromEntries(days.map((d) => [d, sessionFor(v, d)])) : {}), [v, days]);
-  const logs = (a.data?.sessions || {}) as Record<string, SessionLog>;
-
   const custom = a.data?.customProgram as { title: string; note?: string; rules?: string[] } | undefined;
+  const mainOn = hasProgram(a) && programReady(a);
+  const rehab = !!custom && (tab === "rehab" || !mainOn);
+  const logKey = rehab ? "rehabLogs" : "sessions";
+  const v = useMemo(() => (ready ? engineView(a) : null), [a, ready]);
+  const sessions = useMemo(() => (v ? Object.fromEntries(days.map((d) => [d, rehab ? customSessionFor(v, d) : sessionFor(v, d)])) : {}), [v, days, rehab]);
+  const logs = (a.data?.[logKey] || {}) as Record<string, SessionLog>;
   if (!hasProgram(a) && !custom) return (
     <div className="pcard"><h2>Your program</h2><p style={{ margin: "8px 0 12px" }}>Rally, Match Play and Tour give you weekly sessions built by Sébastien from your tests, courts and calendar.</p>
       <Link className="btn btn-ball" href={href("/me/plan")}>Choose a program</Link></div>
@@ -38,7 +43,7 @@ export default function Program() {
 
   const s = sessions[sel], log = logs[sel] || {};
   const doneEx = new Set(log.doneEx || []);
-  const upd = (fn: (l: SessionLog) => void) => { if (!readOnly) save((x) => { const S = { ...(x.sessions || {}) }; const l = { ...(S[sel] || {}) }; fn(l); S[sel] = l; x.sessions = S; }); };
+  const upd = (fn: (l: SessionLog) => void) => { if (!readOnly) save((x) => { const S = { ...(x[logKey] || {}) }; const l = { ...(S[sel] || {}) }; fn(l); S[sel] = l; x[logKey] = S; }); };
   const tick = (id: string) => upd((l) => { const L = new Set(l.doneEx || []); if (L.has(id)) L.delete(id); else L.add(id); l.doneEx = [...L]; });
   const finish = () => upd((l) => { if (l.done) { l.done = false; delete l.doneAt; return; } l.done = true; l.doneAt = new Date().toISOString(); l.type = s!.name; l.code = s!.code; l.seq = s!.seq; });
   const dislike = (id: string) => { if (!readOnly && confirm("Swap this exercise for another one that works the same thing? We won't give you this one again.")) save((x) => { x.dislikedEx = [...new Set([...(x.dislikedEx || []), id])]; }); setOpen(null); };
@@ -78,7 +83,7 @@ export default function Program() {
             {e.tgt && <p className="phelp">Target: {e.tgt}{e.tempo ? ` · tempo ${e.tempo}` : ""}</p>}
             {(e.easy || e.hard) && <p className="phelp">{e.easy ? `Easier: ${e.easy}` : ""}{e.easy && e.hard ? " · " : ""}{e.hard ? `Harder: ${e.hard}` : ""}</p>}
             <p className="phelp">{[e.eq, e.area, e.q1].filter(Boolean).join(" · ")}</p>
-            {!readOnly && !custom && <button type="button" className="plink" onClick={() => dislike(e.id)}>I don&apos;t like this one: swap it</button>}
+            {!readOnly && !rehab && <button type="button" className="plink" onClick={() => dislike(e.id)}>I don&apos;t like this one: swap it</button>}
           </div>
         )}
       </div>
@@ -88,8 +93,14 @@ export default function Program() {
 
   return (
     <>
-      <h1 className="phello">{custom ? custom.title : "My program"}</h1>
-      {custom && (
+      <h1 className="phello">{rehab ? custom!.title : "My program"}</h1>
+      {custom && mainOn && (
+        <div className="progtabs" role="tablist">
+          <button role="tab" aria-selected={!rehab} onClick={() => { setTab("main"); setOpen(null); }}>Workout</button>
+          <button role="tab" aria-selected={rehab} onClick={() => { setTab("rehab"); setOpen(null); }}>{custom.title}</button>
+        </div>
+      )}
+      {rehab && (
         <details className="pcard rules">
           <summary><b>How to use this program</b> (read once)</summary>
           {custom.note && <p style={{ marginTop: 8 }}>{custom.note}</p>}
@@ -111,7 +122,7 @@ export default function Program() {
           {block("Main work", s.main)}
           {s.intervals && <><h4 className="exh2">Conditioning</h4><div className="rxbox2"><b>{s.intervals.name}: {s.intervals.rx}</b><p>{s.intervals.cue}</p><p className="phelp">{s.intervals.where}</p></div></>}
           {block("Cool-down", s.cool)}
-          {!s.rest && sel >= t && !log.done && !custom && (
+          {!s.rest && sel >= t && !log.done && !rehab && (
             <div style={{ marginTop: 16 }}>
               <button className="btn btn-ghostd bigbtn" disabled={readOnly} onClick={() => (gearOpen ? setGearOpen(false) : openGear())}>🏋 {gear ? "Equipment changed · edit" : "Other equipment today?"}</button>
               {gear && !gearOpen && <p style={{ textAlign: "center", marginTop: 6 }}><button className="plink" disabled={readOnly} onClick={() => setGear(null)}>Back to my usual equipment</button></p>}
@@ -139,8 +150,8 @@ export default function Program() {
           {!s.rest && (sel === t ? (
             <div style={{ marginTop: 10 }}>
               <button className={`btn ${log.done ? "btn-ghostd" : "btn-ball"} bigbtn`} disabled={readOnly} onClick={finish}>{log.done ? "Session done ✓ (tap to undo)" : "Mark session done"}</button>
-              {log.done && log.rpe == null && <p className="phelp" style={{ marginTop: 8 }}>{mins < 10 ? `Rate how hard it was in about ${Math.max(1, Math.min(15, Math.ceil(15 - mins)))} min, once you've cooled down (on your Today page).` : "Rate how hard it was on your Today page."}</p>}
-              {log.done && log.rpe != null && <p className="phelp" style={{ marginTop: 8 }}>Rated ✓. Tomorrow&apos;s morning check tells us how your body absorbed it.</p>}
+              {log.done && log.rpe == null && !rehab && <p className="phelp" style={{ marginTop: 8 }}>{mins < 10 ? `Rate how hard it was in about ${Math.max(1, Math.min(15, Math.ceil(15 - mins)))} min, once you've cooled down (on your Today page).` : "Rate how hard it was on your Today page."}</p>}
+              {log.done && log.rpe != null && !rehab && <p className="phelp" style={{ marginTop: 8 }}>Rated ✓. Tomorrow&apos;s morning check tells us how your body absorbed it.</p>}
             </div>
           ) : sel > t ? <p className="phelp" style={{ marginTop: 12 }}>Preview: this session can still change with your morning checks, soreness and effort ratings.</p> : null)}
         </div>
