@@ -34,6 +34,13 @@ export default function Tests() {
     // ?pick=1 (from "Next test" / "Back") lands on the same home screen with the tappable tests.
     if (q.get("hand")) { setMode("hand"); setHandSec(q.get("hand")); setOpen(null); }
   }, []);
+  // Once the player has seen their results (and Sébastien's note), the Today card goes away; results stay in My info.
+  const st = b.status, seen = b.resultsSeenAt as string | undefined;
+  useEffect(() => {
+    if (readOnly || (st !== "submitted" && st !== "approved")) return;
+    if (seen && (st !== "approved" || !b.approvedAt || seen >= b.approvedAt)) return;
+    save((x) => { x.baseline = { ...x.baseline, resultsSeenAt: new Date().toISOString() }; });
+  }, [st, seen, b.approvedAt, readOnly, save]);
   const setVal = (id: string, side: "x" | "R" | "L", v: string) => {
     if (readOnly) return;
     save((x) => {

@@ -52,6 +52,8 @@ export default function Today() {
         <Link className={`btn ${ob.done ? "btn-ball" : "btn-ghostd"} btn-sm`} href={href("/me/tests")}>{done ? "Continue" : "See the tests"}</Link>
       </div>,
     );
+  } else if (b.resultsSeenAt && (b.status !== "approved" || !b.approvedAt || b.resultsSeenAt >= b.approvedAt)) {
+    /* results already seen: they live in My info → My test results */
   } else if (b.status === "submitted") {
     cards.push(
       <div className="tile" key="sent">
@@ -72,14 +74,15 @@ export default function Today() {
     );
   }
 
+  let checkCard: React.ReactNode = null;
   if (can(a, "checkin")) {
-    cards.push(
+    checkCard = (
       <div className={`tile ${ci ? "" : "hot"}`} key="check">
         <p className="eyebrow">Morning check · {dowOf(t)}</p>
         <h3>{ci ? "Done for today ✓" : "How do you feel this morning?"}</h3>
         <p>{ci ? "Today's session takes it into account." : "30 seconds: sleep, energy, mood, soreness, pain."}</p>
         <Link className={`btn ${ci ? "btn-ghostd" : "btn-ball"} btn-sm`} href={href("/me/check")}>{ci ? "Update" : "Check in"}</Link>
-      </div>,
+      </div>
     );
   }
 
@@ -134,7 +137,7 @@ export default function Today() {
     <>
       <h1 className="phello">{first ? `Hi ${first}` : "Hi there"}</h1>
       <p className="pmuted" style={{ marginBottom: 18 }}>{dowOf(t)} {t} · {planLabel(a.plan)}</p>
-      <div className="tiles"><TodaySession />{cards}<InstallTip /></div>
+      <div className="tiles">{checkCard}<TodaySession />{cards}<InstallTip /></div>
     </>
   );
 }
