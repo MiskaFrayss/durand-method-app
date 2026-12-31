@@ -18,6 +18,8 @@ export default function Login() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => { if (ready && profile) router.replace("/"); }, [ready, profile, router]);
+  // Shareable sign-up link: /login?signup=1 opens straight on "Create your account".
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("signup")) setMode("signup"); }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -53,7 +55,7 @@ export default function Login() {
 
   const titles: Record<Mode, [string, string, string]> = {
     signin: ["Sign in", "Welcome back.", "Sign in"],
-    signup: ["Create your account", "Use the email you gave us when you signed up.", "Create account"],
+    signup: ["Create your account", "Your email and a password. You'll go straight into the app.", "Create account"],
     link: ["Email me a link", "No password needed: we email you a one-tap sign-in link.", "Send link"],
     forgot: ["Reset password", "We'll email you a link to choose a new one.", "Send reset link"],
   };
