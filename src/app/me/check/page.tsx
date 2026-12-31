@@ -37,9 +37,12 @@ export default function MorningCheck() {
     );
   }
 
-  const missing = f.sleepQ == null || f.fatigue == null || f.mood == null || f.sore == null || f.pain == null || f.ill == null;
+  // Sliders left untouched count as the middle spot (Phil, Dec 31): only mood and the yes/no questions must be answered.
+  const missing = f.mood == null || f.pain == null || f.ill == null;
   async function submit() {
-    await save((x) => { x.checkins = { ...x.checkins, [t]: { ...f, at: new Date().toISOString() } }; });
+    const g = { ...f, sleepQ: f.sleepQ ?? 50, fatigue: f.fatigue ?? 50, sore: f.sore ?? 50 };
+    setF(g);
+    await save((x) => { x.checkins = { ...x.checkins, [t]: { ...g, at: new Date().toISOString() } }; });
     setDone(true);
   }
   const yn = (k: "pain" | "ill" | "fever", v: boolean | undefined) => (
