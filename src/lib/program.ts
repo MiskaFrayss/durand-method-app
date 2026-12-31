@@ -8,7 +8,7 @@ export interface Ex {
   id: string; n: string; q1: string; q2?: string; area: string; eq: string; c1?: string; c2?: string; err?: string; tgt?: string; tempo?: string;
   easy?: string; hard?: string; load?: string; m: "v" | "p"; sides?: string; reps?: number; t?: number; rest?: number;
 }
-export interface Item { id: string; sets: number; dose: string; perSide: boolean; rest?: number; extra: string[]; ownCues?: boolean; load?: string }
+export interface Item { id: string; sets: number; dose: string; perSide: boolean; rest?: number; extra: string[]; ownCues?: boolean; load?: string; title?: string; yt?: string }
 export interface Session {
   date: string; seq: number; type: string; code: string; name: string; notes: string[]; warm: Item[]; main: Item[]; cool: Item[]; min: number; lv: number;
   rest?: boolean; intervals?: { name: string; rx: string; cue: string; where: string }; extraBlock?: { name: string; rx: string; cue: string };
@@ -49,6 +49,13 @@ export function engineView(a: Athlete): AthleteData {
       d.pains = (ck[latest].painAreas || []).map((area, i) => ({ id: `ck${i}`, area, status: "open", start, lv: ck[latest].painLv ?? 50, maxLv: ck[latest].painLv ?? 50, flags: ck[latest].painFlags || [] }));
     }
   }
+  // Exercises to keep out of the main workouts while the personal program runs (e.g. overhead work during shoulder rehab).
+  const cp = d.customProgram as CustomProgram | undefined;
+  if (cp && (cp.avoid?.length || cp.avoidMatch) && (!cp.avoidUntil || E.today() <= cp.avoidUntil)) {
+    const re = cp.avoidMatch ? new RegExp(cp.avoidMatch, "i") : null;
+    const out = [...(cp.avoid || []), ...(re ? (cat || []).filter((e) => re.test(e.n)).map((e) => e.id) : [])];
+    d.coach = { ...(d.coach || {}), ban: [...new Set([...(d.coach?.ban || []), ...out])] };
+  }
   E.soreFromChecks(d);
   return d;
 }
@@ -73,16 +80,16 @@ export function withGear(v: AthleteData, g?: DayGear): AthleteData {
   return x;
 }
 /* Custom program written for one player (e.g. Phil's shoulder rehab, Dec 28): phases by week, a daily routine,
-   strength days and tennis days. When data.customProgram exists it replaces the engine for that player. */
-interface CItem { id?: string; name?: string; sets: number; dose: string; perSide?: boolean; rest?: number; cue?: string[]; load?: string }
+   strength days and tennis days. An item can carry its own title and a YouTube video id (yt) when the catalog has no matching picture. When data.customProgram exists it replaces the engine for that player. */
+interface CItem { id?: string; name?: string; sets: number; dose: string; perSide?: boolean; rest?: number; cue?: string[]; load?: string; title?: string; yt?: string }
 interface CBlock { name: string; min: number; items: CItem[] }
 interface CPhase { name: string; weeks: [number, number]; goal: string; mob: CBlock; str: CBlock; tennis?: { name: string; min: number; text: string[] } }
-export interface CustomProgram { title: string; start: string; strDays: string[]; tennisDays?: string[]; note?: string; rules?: string[]; phases: CPhase[] }
+export interface CustomProgram { title: string; start: string; strDays: string[]; tennisDays?: string[]; note?: string; rules?: string[]; phases: CPhase[]; avoid?: string[]; avoidMatch?: string; avoidUntil?: string }
 const slug = (n: string) => "C-" + n.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 const toItem = (c: CItem): Item => {
   let id = c.id || "";
   if (!id) { id = slug(c.name || "exercise"); if (!customEx.has(id)) customEx.set(id, { id, n: c.name || "Exercise", q1: "", area: "", eq: "" } as unknown as Ex); }
-  return { id, sets: c.sets, dose: c.dose, perSide: !!c.perSide, rest: c.rest, extra: c.cue || [], ownCues: true, load: c.load };
+  return { id, sets: c.sets, dose: c.dose, perSide: !!c.perSide, rest: c.rest, extra: c.cue || [], ownCues: true, load: c.load, title: c.title, yt: c.yt };
 };
 export function customPhase(cp: CustomProgram, date: string) {
   const days = Math.floor((new Date(date + "T12:00:00").getTime() - new Date(cp.start + "T12:00:00").getTime()) / 864e5);

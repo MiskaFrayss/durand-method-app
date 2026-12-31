@@ -445,6 +445,7 @@ input[type="range"] { accent-color: var(--ball); width: 100%; }
 .exmain2 b { font-size: 15px; } .exmain2 span { font-size: 13px; opacity: .75; }
 .exdetail2 { padding: 0 0 12px 40px; display: grid; gap: 6px; font-size: 14px; }
 .exdetail2 video, .exdetail2 img { width: 100%; max-height: 320px; object-fit: contain; background: #000; border-radius: 8px; }
+.exdetail2 iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; border-radius: 8px; }
 .exdetail2 ul { margin-left: 18px; }
 .rxbox2 { background: rgba(255,255,255,.05); border-radius: 8px; padding: 10px; font-size: 14px; display: grid; gap: 4px; }
 .gslide { width: 100%; accent-color: var(--ball); } .gslide.unset { opacity: .5; }

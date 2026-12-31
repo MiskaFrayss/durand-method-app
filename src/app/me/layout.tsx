@@ -48,8 +48,12 @@ export default function PlayerLayout({ children }: { children: ReactNode }) {
     const next = { ...cur, data: d };
     latest.current = next; setA(next);
     setSaving("saving");
-    try { await updateAthlete(cur.id, { data: d }); setSaving("saved"); setTimeout(() => setSaving((s) => (s === "saved" ? "" : s)), 1500); }
-    catch { setSaving("error"); }
+    try {
+      // The personal program is edited outside the player's screen: keep the newest one, never write back an old copy from an open page.
+      const cp = d.customProgram ? (await getAthlete(cur.id))?.data?.customProgram : undefined;
+      if (cp) { d.customProgram = cp; if (latest.current === next) setA({ ...next }); }
+      await updateAthlete(cur.id, { data: d }); setSaving("saved"); setTimeout(() => setSaving((s) => (s === "saved" ? "" : s)), 1500);
+    } catch { setSaving("error"); }
   }, [readOnly]);
 
   const setMembership = useCallback((x: Pick<Athlete, "plan" | "status" | "membership">) => {

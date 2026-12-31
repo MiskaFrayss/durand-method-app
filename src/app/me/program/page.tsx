@@ -67,15 +67,19 @@ export default function Program() {
     return (
       <div key={k} className={`exrow2 ${on ? "done" : ""}`}>
         <div className="exline">
-          <button type="button" className="tick2" aria-pressed={on} aria-label={`Mark ${e.n} done`} disabled={sel !== t} onClick={() => tick(x.id)}>{on ? "✓" : ""}</button>
+          <button type="button" className="tick2" aria-pressed={on} aria-label={`Mark ${x.title || e.n} done`} disabled={sel !== t} onClick={() => tick(x.id)}>{on ? "✓" : ""}</button>
           <button type="button" className="exmain2" onClick={() => setOpen(open === k ? null : k)}>
-            <b>{e.n}</b><span>{x.sets} × {x.dose}{x.perSide ? " each side" : ""}{x.rest ? ` · rest ${x.rest} s` : ""}</span>
+            <b>{x.title || e.n}</b><span>{x.sets} × {x.dose}{x.perSide ? " each side" : ""}{x.rest ? ` · rest ${x.rest} s` : ""}</span>
             {ld && <span className="grab">🏋 {ld.text}</span>}
           </button>
         </div>
         {open === k && (
           <div className="exdetail2">
-            {e.m === "v" ? <video src={mediaUrl(e)} controls loop muted playsInline autoPlay preload="metadata" /> : e.m === "p" ? <img src={mediaUrl(e)} alt={e.n} loading="lazy" /> : null}
+            {e.m === "v" ? <video src={mediaUrl(e)} controls loop muted playsInline autoPlay preload="metadata" /> : e.m === "p" ? <img src={mediaUrl(e)} alt={x.title || e.n} loading="lazy" /> : null}
+            {x.yt && <>
+              <iframe src={`https://www.youtube-nocookie.com/embed/${x.yt}?rel=0&playsinline=1`} title={`Video: ${x.title || e.n}`} allow="encrypted-media; picture-in-picture; fullscreen" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin" />
+              <a className="plink" href={`https://www.youtube.com/watch?v=${x.yt}`} target="_blank" rel="noreferrer">Open the video on YouTube</a>
+            </>}
             <ul>{(x.ownCues ? [] : [e.c1, e.c2]).filter(Boolean).map((c) => <li key={c}>{c}</li>)}{x.extra.map((c) => <li key={c}>{x.ownCues ? c : <b>{c}</b>}</li>)}</ul>
             {ld && <p className="grabbox"><b>Grab: {ld.text}.</b> {ld.cue}</p>}
             {e.err && <p className="phelp">Avoid: {e.err}</p>}
