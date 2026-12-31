@@ -11,12 +11,12 @@ const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const NAME: Record<string, string> = { S: "Strength", P: "Power", M: "Mobility", K: "Speed" };
 const monday = (d: string) => { const k = WD.indexOf(dow(d)); return addDays(d, -(k < 0 ? 0 : k)); };
 
-export default function ProgramCalendar({ v, logs, rehab, start, sel, onPick }: {
-  v: AthleteData; logs: Record<string, SessionLog>; rehab: boolean; start: string; sel: string; onPick: (d: string) => void;
+export default function ProgramCalendar({ v, logs, rehab, start, sel, anchor: at, onPick }: {
+  v: AthleteData; logs: Record<string, SessionLog>; rehab: boolean; start: string; sel: string; anchor?: string; onPick: (d: string) => void;
 }) {
   const t = today();
   const [mode, setMode] = useState<"month" | "week">("month");
-  const [anchor, setAnchor] = useState(sel);
+  const [anchor, setAnchor] = useState(at ?? sel);
   const [filt, setFilt] = useState<"all" | "done" | "miss" | "plan">("all");
 
   const { first, cells, title } = useMemo(() => {
@@ -50,7 +50,7 @@ export default function ProgramCalendar({ v, logs, rehab, start, sel, onPick }: 
   const done = days.filter((x) => x.st === "done").length, miss = days.filter((x) => x.st === "miss").length, part = days.filter((x) => x.st === "part").length;
   const due = done + miss + part;
   const match = (st: St) => filt === "all" ? st !== "rest" : filt === "done" ? st === "done" || st === "part" : st === filt;
-  const list = days.filter((x) => match(x.st)).sort((a, b) => (b.d < a.d ? -1 : 1));
+  const list = days.filter((x) => match(x.st)).sort((a, b) => (filt === "plan" ? (a.d < b.d ? -1 : 1) : b.d < a.d ? -1 : 1));
 
   const move = (k: number) => {
     if (mode === "week") return setAnchor(addDays(anchor, 7 * k));

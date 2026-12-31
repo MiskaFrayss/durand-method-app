@@ -514,3 +514,12 @@ input[type="range"] { accent-color: var(--ball); width: 100%; }
 .calday.s-miss em { font-size: 9px; top: 4px; }
 .calday.s-miss[aria-current="true"] { box-shadow: 0 0 0 1px var(--ball); }
 .calgrid.week .calday i { font-size: 9px; max-width: 94%; overflow: hidden; text-overflow: clip; }
+.stripwrap { display: flex; align-items: stretch; gap: 4px; margin-bottom: 12px; }
+.stripwrap .daystrip2 { flex: 1; margin-bottom: 0; }
+.striparrow { flex: none; width: 26px; border: 1px solid var(--hair); background: var(--court); color: var(--line); border-radius: 10px; font-size: 20px; padding: 0; }
+.striparrow:active { transform: scale(.94); }
+.calpop { position: relative; padding: 10px; background: var(--court-2); }
+.calpop .calcard { border: 0; margin: 0; padding: 4px; background: transparent; }
+.calclose { position: absolute; top: 8px; right: 10px; z-index: 1; border: 0; background: transparent; color: var(--muted-dark); font-size: 16px; padding: 4px; }
+.calpop .calhead { padding-right: 0; margin-top: 18px; }
+.calday.off, .calday.off.s-miss, .calday.off[aria-current="true"], .calday.off.today { box-shadow: none; border-color: transparent; background: transparent; }

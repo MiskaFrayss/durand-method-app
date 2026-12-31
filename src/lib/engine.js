@@ -198,9 +198,14 @@ function loadState(a,date){
   const op=openPains(a), mild=op.filter(p=>mildPain(p,date)).map(p=>p.area);
   const pain=op.filter(p=>!mildPain(p,date)).map(p=>p.area), restr=activeRestrictions(a,date).map(r=>r.area);
   pain.concat(restr).forEach(x=>rest.add(x));
+  /* Set-up "Something hurts" (Phil, Dec 31): that zone is off, like pain in the morning check, until the player updates it. */
+  const ob=a.onboarding||{}, inj=ob.injuryNow||{}, hurt=inj.status==="Something hurts"?(inj.parts||[]):[];
+  hurt.forEach(x=>{if(!pain.includes(x))rest.add(x);});
+  if(hurt.some(x=>JOINT_ZONES.has(x)))joint=true;
   if(pain.some(x=>JOINT_ZONES.has(x)))joint=true;
   const ret=returnPhase(a,date);
-  return {rest,joint,pain,restr,ret,mild,absorbed:[]};
+  const recov=inj.status==="Recovering from an injury"?(inj.parts||[]):[], old=inj.status==="An old injury, fine now"?(inj.parts||[]):[];
+  return {rest,joint,pain,restr,ret,mild,hurt,recov,old,absorbed:[]};
 }
 function soreDue(){return [];}
 const openPains=a=>(a.pains||[]).filter(p=>p.status!=="gone");
@@ -259,6 +264,7 @@ function candidates(a,date,ctx){
     if(cyc&&cyc.active&&cyc.symptoms.includes("Cramps")&&(hitsZone(e,"Abs / core")||hitsZone(e,"Lower back")))return false;
     if(ctx.trans&&ctx.trans.kind==="toHard"&&ctx.trans.half===1&&e.imp&&e.imp!=="None"&&e.imp!=="Low")return false;
     for(const z of ctx.load.rest)if(hitsZone(e,z))return false;
+    for(const z of ctx.load.recov||[])if(hitsZone(e,z)&&(loaded(e)||e.int==="Hard"||e.imp==="High"||e.imp==="Medium"))return false;
     if(ctx.eve&&!e.eve)return false;
     const av=[e.av1,e.av2].filter(Boolean).map(x=>x.toLowerCase());
     if(av.some(x=>inj.some(p=>p.includes(x)||x.includes(p))))return false;
@@ -452,8 +458,11 @@ function sessionFor(a,date){
   }
   if(load.pain.length)notes.push("Pain in "+load.pain.join(", ").toLowerCase()+": we don't load that area. Pain doesn't stop everything: today we work on the rest of your body.");
   if(load.mild.length)notes.push("Light pain in "+load.mild.join(", ").toLowerCase()+": you can train it, carefully. Stop any exercise that makes it worse, and tell us tomorrow in your morning check.");
+  if((load.hurt||[]).length)notes.push("You told us your "+load.hurt.join(", ").toLowerCase()+" hurt"+(load.hurt.length>1||/s$/.test(load.hurt[0])?"":"s")+": no load on that area, we train everything else. If it's sharp or getting worse, see a doctor or physio. Update My info → Edit my set-up when it's better.");
+  if((load.recov||[]).length)notes.push("Recovering "+load.recov.join(", ").toLowerCase()+": only light, controlled work there (no heavy weights, no jumps). Stop anything that hurts.");
+  if((load.old||[]).length)notes.push("Old "+load.old.join(", ").toLowerCase()+" injury: we skip the exercises known to stress it.");
   if(load.restr.length)notes.push("Medical advice: no "+load.restr.join(", ").toLowerCase()+" work for now. We use this time to improve everything else.");
-  const soreOnly=[...load.rest].filter(x=>!load.pain.includes(x)&&!load.restr.includes(x));
+  const soreOnly=[...load.rest].filter(x=>!load.pain.includes(x)&&!load.restr.includes(x)&&!(load.hurt||[]).includes(x));
   if(soreOnly.length)notes.push("Very sore in "+soreOnly.join(", ").toLowerCase()+": that's your body adapting, which is good. We leave that area alone until it eases. An easy 20 min bike or swim helps it recover.");
   if(load.ret.length)notes.push("Coming back after time off "+load.ret.join(", ").toLowerCase()+": use "+load.ret.map(z=>retPct(a,z)).join(" / ")+" of your usual load on that area for 2 weeks.");
   if(load.joint)notes.push("Joint pain recently: no jumping or impact for now.");

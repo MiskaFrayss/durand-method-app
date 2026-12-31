@@ -18,7 +18,7 @@ export default function Program() {
   const [open, setOpen] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [gearOpen, setGearOpen] = useState(false);
-  const [cal, setCal] = useState(false);
+  const [cal, setCal] = useState<string | null>(null);
   const [draft, setDraft] = useState<string[]>([]);
   const sp = useSearchParams();
   const [tab, setTab] = useState<"main" | "rehab">(sp.get("tab") === "rehab" ? "rehab" : "main");
@@ -120,15 +120,26 @@ export default function Program() {
           <ul>{(custom.rules || []).map((r) => <li key={r}>{r}</li>)}</ul>
         </details>
       )}
-      <div className="calbtn"><button type="button" className="btn btn-ghostd btn-sm" onClick={() => { setCal(!cal); if (cal && !days.includes(sel)) setSel(t); setOpen(null); }}>{cal ? "← Back to this week" : "📅 Calendar"}</button></div>
-      {cal ? <ProgramCalendar v={v} logs={logs} rehab={rehab} start={programStart(a, rehab)} sel={sel} onPick={(d) => { setSel(d); setOpen(null); }} /> : (
+      {cal && (
+        <div className="dmwrap" role="dialog" aria-modal="true" aria-label="Calendar" onClick={() => setCal(null)}>
+          <div className="dmbox calpop" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="calclose" aria-label="Close" onClick={() => setCal(null)}>✕</button>
+            <ProgramCalendar key={cal} v={v} logs={logs} rehab={rehab} start={programStart(a, rehab)} sel={sel} anchor={cal} onPick={(d) => { setSel(d); setOpen(null); setCal(null); window.scrollTo(0, 0); }} />
+          </div>
+        </div>
+      )}
+      <div className="stripwrap">
+      <button type="button" className="striparrow" aria-label="Past sessions: open the calendar" onClick={() => setCal(sel < t ? sel : t)}>‹</button>
       <div className="daystrip2">
         {days.map((d) => { const x = sessions[d]; return (
           <button key={d} type="button" aria-current={d === sel} onClick={() => { setSel(d); setOpen(null); }}>
             <span>{dow(d)}</span><b>{+d.slice(8)}</b><i className={x && !x.rest ? `t${x.code}` : ""}>{x ? (x.rest ? "Rest" : x.name.split(" ")[0]) : "Off"}</i>{logs[d]?.done && <em>✓</em>}
           </button>); })}
-      </div>)}
-      {cal && sel < t && (
+      </div>
+      <button type="button" className="striparrow" aria-label="Later sessions: open the calendar" onClick={() => setCal(sel > days[6] ? sel : addDays(t, 7))}>›</button>
+      </div>
+      {!days.includes(sel) && <p style={{ margin: "0 0 8px" }}><button type="button" className="plink" onClick={() => { setSel(t); setOpen(null); }}>← Back to today&apos;s session</button></p>}
+      {!days.includes(sel) && sel < t && (
         <p className="phelp" style={{ margin: "0 0 8px" }}>{dow(sel)} {+sel.slice(8)}/{+sel.slice(5, 7)}: {log.done ? `done ✓${log.auto ? " (counted for you: most exercises were ticked)" : ""}${log.rpe != null ? ` · effort ${Math.round(log.rpe / 10)}/10` : ""}` : log.doneEx?.length ? `${log.doneEx.length} exercises ticked, not finished` : "nothing logged this day"}</p>
       )}
       {s ? (
