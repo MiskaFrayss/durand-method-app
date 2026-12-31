@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { usePlayer, can, ZONES, MOODS, dowOf } from "@/components/playerContext";
 import { today } from "@/lib/athlete";
+import { addDays, engineView, hasProgram, programReady, sessionFor, useCatalog } from "@/lib/program";
 
 type Check = { sleepQ?: number; fatigue?: number; mood?: number; sore?: number; soreAreas?: string[]; pain?: boolean;
   painAreas?: string[]; painLv?: number; painFlags?: string[]; ill?: boolean; fever?: boolean; note?: string; at?: string };
@@ -24,6 +25,8 @@ export default function MorningCheck() {
   const saved = C[t];
   const [f, setF] = useState<Check>(saved || {});
   const [done, setDone] = useState(!!saved);
+  const [pop, setPop] = useState<{ title: string; lines: string[] } | null>(null);
+  const ready = useCatalog();
   const set = (p: Partial<Check>) => { setF({ ...f, ...p }); setDone(false); };
   const tog = (k: "soreAreas" | "painAreas" | "painFlags", v: string) => { const L = f[k] || []; set({ [k]: L.includes(v) ? L.filter((x) => x !== v) : [...L, v] }); };
 
@@ -44,6 +47,27 @@ export default function MorningCheck() {
     setF(g);
     await save((x) => { x.checkins = { ...x.checkins, [t]: { ...g, at: new Date().toISOString() } }; });
     setDone(true);
+    if (!g.pain && !g.ill) setPop(soreImpact(g));
+  }
+  /* What today's soreness changes (Phil, Dec 31). Words only, no numbers: Sébastien wants sliders without numbers. */
+  function soreImpact(g: Check): { title: string; lines: string[] } | null {
+    const v = g.sore ?? 0; if (v < 15) return null;
+    const areas = (g.soreAreas || []).map((z) => z.toLowerCase()), where = areas.length ? areas.join(", ").replace(/, ([^,]*)$/, " and $1") : "";
+    if (v < 55) return { title: "Light soreness", lines: ["No change: today's session stays as planned.", "A good warm-up helps it ease."] };
+    const very = v >= 80, lines: string[] = [];
+    if (ready && hasProgram(a) && programReady(a)) {
+      const strip = { ...a, data: { ...a.data, checkins: { ...C } } }; delete strip.data.checkins[t];
+      const withIt = { ...a, data: { ...a.data, checkins: { ...C, [t]: { ...g } } } };
+      const s0 = sessionFor(engineView(strip), t), s1 = sessionFor(engineView(withIt), t);
+      if (s0 && s1 && !s0.rest && s0.name !== s1.name) lines.push(`Today's ${s0.name.toLowerCase()} session becomes ${s1.name.toLowerCase()}${where ? `, because of your ${where} soreness` : ""}.`);
+      else if (s1 && !s1.rest && where) lines.push(`Today's ${s1.name.toLowerCase()} session stays, without ${where} work.`);
+    }
+    if (where) {
+      lines.push(`Your ${where} ${areas.length > 1 || /s$/.test(where) ? "are" : "is"} left alone today.`);
+      const S = (a.data?.sessions || {}) as Record<string, { done?: boolean }>;
+      if ([1, 2].some((n) => S[addDays(t, -n)]?.done)) lines.push(`Next time, ${where} work is ${very ? "about 50%" : "30 to 40%"} lighter, then we build back up.`);
+    } else lines.push("Tap where you're sore and save again, so we can leave that area alone.");
+    return { title: very ? "Very sore" : "Quite sore", lines };
   }
   const yn = (k: "pain" | "ill" | "fever", v: boolean | undefined) => (
     <div className="pchips">
@@ -97,6 +121,15 @@ export default function MorningCheck() {
           </div>
         )}
       </div>
+      {pop && (
+        <div className="dmwrap" role="dialog" aria-modal="true" onClick={() => setPop(null)}>
+          <div className="dmbox" onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ marginBottom: 8 }}>{pop.title}: what changes today</h3>
+            <ul style={{ margin: "0 0 14px 18px", display: "grid", gap: 6 }}>{pop.lines.map((l) => <li key={l}>{l}</li>)}</ul>
+            <button type="button" className="btn btn-ball" style={{ width: "100%" }} onClick={() => setPop(null)}>Got it</button>
+          </div>
+        </div>
+      )}
       {last.length > 0 && (
         <div className="pcard">
           <h3>Last days</h3>
