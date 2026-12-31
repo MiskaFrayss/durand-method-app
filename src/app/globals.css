@@ -427,7 +427,7 @@ input[type="range"] { accent-color: var(--ball); width: 100%; }
 .okbox { border: 1.5px solid var(--ok); }
 .errbox { border: 1.5px solid #d64545; }
 /* program */
-.daystrip2 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 12px; }
+.daystrip2 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-bottom: 12px; }
 .daystrip2 button { background: var(--court); border: 1px solid var(--hair); border-radius: 10px; padding: 6px 2px; color: var(--line); display: grid; gap: 1px; font-size: 11px; position: relative; }
 .daystrip2 button[aria-current="true"] { border-color: var(--ball); }
 .daystrip2 b { font-size: 16px; }

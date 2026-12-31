@@ -13,7 +13,7 @@ export default function Program() {
   const { a, save, href, readOnly } = usePlayer();
   const ready = useCatalog();
   const t = today();
-  const days = useMemo(() => [...Array(7)].map((_, k) => addDays(t, k)), [t]);
+  const days = useMemo(() => [...Array(6)].map((_, k) => addDays(t, k)), [t]);
   const [sel, setSel] = useState(t);
   const [open, setOpen] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -136,7 +136,7 @@ export default function Program() {
             <span>{dow(d)}</span><b>{+d.slice(8)}</b><i className={x && !x.rest ? `t${x.code}` : ""}>{x ? (x.rest ? "Rest" : x.name.split(" ")[0]) : "Off"}</i>{logs[d]?.done && <em>✓</em>}
           </button>); })}
       </div>
-      <button type="button" className="striparrow" aria-label="Later sessions: open the calendar" onClick={() => setCal(sel > days[6] ? sel : addDays(t, 7))}>›</button>
+      <button type="button" className="striparrow" aria-label="Later sessions: open the calendar" onClick={() => setCal(sel > days[5] ? sel : addDays(t, 6))}>›</button>
       </div>
       {!days.includes(sel) && <p style={{ margin: "0 0 8px" }}><button type="button" className="plink" onClick={() => { setSel(t); setOpen(null); }}>← Back to today&apos;s session</button></p>}
       {!days.includes(sel) && sel < t && (
