@@ -48,7 +48,7 @@ export default function MyInfo() {
       <div className="pcard">
         <h3>Your set-up</h3>
         <div className="prow"><span>Courts</span><span>{Object.entries(ob.surfaces || {}).filter(([, v]) => +(v as number) > 0).map(([k, v]) => `${k} ${v}%`).join(" · ") || "–"}</span></div>
-        <div className="prow"><span>Fitness days</span><span>{fitDays.length ? fitDays.map((w) => `${w} ${wk[w].fitness}′`).join(" · ") : "–"}</span></div>
+        <div className="prow"><span>Fitness days</span><span>{ob.weekMode === "recommended" ? "Sébastien's plan · " : ""}{fitDays.length ? fitDays.map((w) => `${w} ${wk[w].fitness}′`).join(" · ") : "–"}</span></div>
         <div className="prow"><span>Where</span><span>{ob.where || "–"}</span></div>
         <div className="prow"><span>Tournaments</span><span>{(ob.tournaments || []).length || "–"}</span></div>
         <Link className="btn btn-ghostd btn-sm" style={{ marginTop: 12 }} href={href("/me/start")}>{ob.done ? "Edit my set-up" : "Set up my profile"}</Link>

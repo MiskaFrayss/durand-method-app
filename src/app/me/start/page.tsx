@@ -1,5 +1,6 @@
 "use client";
 import { injuriesOf, syncSetup } from "@/lib/injuries";
+import { buildWeek, recommended, recommendedWeek, type Week } from "@/lib/schedule";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { usePlayer, WEEK, SURFACES, EQUIPMENT, ZONES } from "@/components/playerContext";
@@ -8,7 +9,6 @@ import type { AthleteData } from "@/lib/athlete";
 type Tour = { name: string; date: string; surface: string; priority: string };
 const STEPS = ["About you", "Your tennis", "Your week", "Where you train", "Your body today"];
 const LENGTHS = [0, 20, 30, 45, 60, 75, 90];
-const TENNIS = ["None", "Light", "Normal", "Hard", "Match"];
 
 export default function Setup() {
   const { a, save, href, readOnly } = usePlayer();
@@ -26,6 +26,11 @@ export default function Setup() {
   const [tours, setTours] = useState<Tour[]>(ob.tournaments || []);
   const [week, setWeek] = useState<Record<string, { fitness: number; tennis: string }>>(
     ob.week || Object.fromEntries(WEEK.map((w) => [w, { fitness: ["Mon", "Wed", "Fri"].includes(w) ? 45 : 0, tennis: "Normal" }])));
+  // Default: Sébastien's recommendation for their age and level. Existing players who set their own days keep them.
+  const [mode, setMode] = useState<"recommended" | "custom">(ob.weekMode || (ob.week ? "custom" : "recommended"));
+  const [tennisDays, setTennisDays] = useState<string[]>(WEEK.filter((w) => ob.week ? ob.week[w]?.tennis && ob.week[w].tennis !== "None" : false));
+  const rec = recommended(+about.age, about.level);
+  const weekOut = (): Week => mode === "recommended" ? recommendedWeek(+about.age, about.level, tennisDays, ob.week) : buildWeek(Object.fromEntries(WEEK.map((w) => [w, week[w]?.fitness || 0])), tennisDays, ob.week);
   const [equip, setEquip] = useState<string[]>(ob.equipment || []);
   const [where, setWhere] = useState<string>(ob.where || "");
   const [inj, setInj] = useState<{ status: string; parts: string[]; note: string }>(ob.injuryNow || { status: "", parts: [], note: "" });
@@ -35,7 +40,7 @@ export default function Setup() {
   function check(): string {
     if (step === 0) { if (!about.firstName.trim()) return "Add your first name."; if (!about.age || +about.age < 6 || +about.age > 90) return "Add your age."; if (!about.gender) return "Pick one."; }
     if (step === 1 && total !== 100) return `Your courts add up to ${total}%. Make them add up to 100%.`;
-    if (step === 2 && !Object.values(week).some((x) => x.fitness > 0)) return "Pick at least one day for fitness.";
+    if (step === 2 && mode === "custom" && !Object.values(week).some((x) => x.fitness > 0)) return "Pick at least one day for fitness.";
     if (step === 3 && !where) return "Pick where you'll train.";
     if (step === 4 && !inj.status) return "Tell us how your body feels.";
     return "";
@@ -49,7 +54,7 @@ export default function Setup() {
         x.contact = { ...x.contact, firstName: about.firstName.trim(), lastName: about.lastName.trim() };
         x.profile = { ...x.profile, age: +about.age || x.profile?.age, gender: about.gender, hand: about.hand, level: about.level };
         if (step >= 4) x.injuries = syncSetup(injuriesOf(x), inj, Array.isArray(x.injuries) ? x.onboarding?.injuryNow : null);
-        x.onboarding = { ...x.onboarding, surfaces: surf, tournaments: tours.filter((t) => t.date), week, equipment: equip, where, injuryNow: inj, step: step + 1 };
+        x.onboarding = { ...x.onboarding, surfaces: surf, tournaments: tours.filter((t) => t.date), ...(step >= 2 ? { week: weekOut(), weekMode: mode } : {}), equipment: equip, where, injuryNow: inj, step: step + 1 };
       });
       setStep(step + 1); window.scrollTo(0, 0); return;
     }
@@ -58,7 +63,7 @@ export default function Setup() {
       x.profile = { ...x.profile, age: +about.age, gender: about.gender, hand: about.hand, level: about.level };
       x.injuries = syncSetup(injuriesOf(x), inj, Array.isArray(x.injuries) ? x.onboarding?.injuryNow : null);
       x.onboarding = { ...x.onboarding, done: true, completedAt: x.onboarding?.completedAt || new Date().toISOString().slice(0, 10),
-        surfaces: surf, tournaments: tours.filter((t) => t.date), week, equipment: equip, where, injuryNow: inj };
+        surfaces: surf, tournaments: tours.filter((t) => t.date), week: weekOut(), weekMode: mode, equipment: equip, where, injuryNow: inj };
     });
     router.push(href("/me"));
   }
@@ -121,21 +126,32 @@ export default function Setup() {
       )}
 
       {step === 2 && (
-        <div className="pcard pform">
-          <span className="plabel">Each day: how long for fitness, and how much tennis</span>
-          {WEEK.map((w) => (
-            <div className="dayrow" key={w}>
-              <b>{w}</b>
-              <select className="pin" value={week[w]?.fitness ?? 0} onChange={(e) => setWeek({ ...week, [w]: { ...week[w], fitness: +e.target.value } })} aria-label={`${w} fitness`}>
-                {LENGTHS.map((m) => <option key={m} value={m}>{m ? `${m} min fitness` : "No fitness"}</option>)}
-              </select>
-              <select className="pin" value={week[w]?.tennis ?? "None"} onChange={(e) => setWeek({ ...week, [w]: { ...week[w], tennis: e.target.value } })} aria-label={`${w} tennis`}>
-                {TENNIS.map((x) => <option key={x} value={x}>{x === "None" ? "No tennis" : x === "Match" ? "Match day" : `${x} tennis`}</option>)}
-              </select>
-            </div>
-          ))}
-          <p className="phelp">20 minutes is a circuit; 75 to 90 minutes combines two session types. Change this anytime in My info.</p>
-        </div>
+        <>
+          <div className="pcard pform">
+            <span className="plabel">How much time for fitness?</span>
+            <button type="button" className="weekopt" aria-pressed={mode === "recommended"} onClick={() => setMode("recommended")}>
+              <b>What Sébastien recommends <em>Best</em></b>
+              <span>For you: {rec.sessions} sessions a week, about {rec.min} min ({rec.days.join(", ")}).</span>
+            </button>
+            <button type="button" className="weekopt" aria-pressed={mode === "custom"} onClick={() => { if (mode !== "custom" && !Object.values(week).some((x) => x.fitness > 0)) setWeek(recommendedWeek(+about.age, about.level, tennisDays)); setMode("custom"); }}>
+              <b>I have less time</b>
+              <span>Pick your days and minutes.</span>
+            </button>
+            {mode === "custom" && WEEK.map((w) => (
+              <div className="dayrow2" key={w}>
+                <b>{w}</b>
+                <select className="pin" value={week[w]?.fitness ?? 0} onChange={(e) => setWeek({ ...week, [w]: { ...week[w], fitness: +e.target.value } })} aria-label={`${w} fitness`}>
+                  {LENGTHS.map((m) => <option key={m} value={m}>{m ? `${m} min` : "No fitness"}</option>)}
+                </select>
+              </div>
+            ))}
+          </div>
+          <div className="pcard pform" style={{ marginTop: 12 }}>
+            <span className="plabel">Which days do you play tennis?</span>
+            <div className="pchips">{WEEK.map((w) => chip(tennisDays.includes(w), w, () => setTennisDays(tennisDays.includes(w) ? tennisDays.filter((x) => x !== w) : [...tennisDays, w])))}</div>
+            <p className="phelp">Fitness goes after tennis on those days. Change anytime in My info.</p>
+          </div>
+        </>
       )}
 
       {step === 3 && (

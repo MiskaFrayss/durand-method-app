@@ -530,3 +530,9 @@ input[type="range"] { accent-color: var(--ball); width: 100%; }
 .hurtbox { display: grid; gap: 6px; margin-top: 8px; padding: 10px; border: 1px solid var(--hair); border-radius: 10px; }
 .hurtbox .pchips { gap: 6px; }
 .exacts { display: flex; gap: 18px; flex-wrap: wrap; }
+.weekopt { display: grid; gap: 3px; text-align: left; width: 100%; background: var(--court); border: 1.5px solid var(--hair); border-radius: 12px; padding: 12px 14px; color: var(--line); }
+.weekopt[aria-pressed="true"] { border-color: var(--ball); box-shadow: 0 0 0 1px var(--ball); }
+.weekopt b { display: flex; align-items: center; gap: 8px; }
+.weekopt em { font-style: normal; font-size: 11px; background: var(--ball); color: var(--ball-ink); border-radius: 999px; padding: 1px 8px; }
+.weekopt span { color: var(--muted-dark); font-size: 13px; }
+.dayrow2 { display: grid; grid-template-columns: 48px 1fr; align-items: center; gap: 10px; }
