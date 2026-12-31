@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { usePlayer, EQUIPMENT } from "@/components/playerContext";
+import { usePlayer, EQUIPMENT, normGear } from "@/components/playerContext";
 import { loadFor } from "@/lib/loads";
 import ProgramCalendar from "@/components/ProgramCalendar";
 import InjuryAsk from "@/components/InjuryAsk";
@@ -64,10 +64,10 @@ export default function Program() {
   const dislike = (id: string) => { if (!readOnly && confirm("Swap this exercise for another one that works the same thing? We won't give you this one again.")) save((x) => { x.dislikedEx = [...new Set([...(x.dislikedEx || []), id])]; }); setOpen(null); };
   // Equipment today: start from today's change if any, else the usual set-up (everything if full gym).
   const ob = a.data?.onboarding || {}, usualGym = a.data?.profile?.setup === "Full gym access";
-  const usual: string[] = usualGym ? EQUIPMENT : [...new Set([...(ob.equipment || []), "Stick or broom", "Tennis court"])];
+  const usual: string[] = usualGym ? EQUIPMENT : normGear([...(ob.equipment || []), "Stick or broom", "Tennis court"]);
   const gear = (a.data?.dayGear || {})[sel] as DayGear | undefined;
   const usedToday = new Set(s ? [...s.warm, ...s.main, ...s.cool].map((x) => exById(x.id).eq) : []);
-  const openGear = () => { setDraft(gear?.gym ? EQUIPMENT : gear?.have ? [...gear.have, ...(gear.missing?.includes("Tennis court") ? [] : ["Tennis court"])] : usual); setGearOpen(true); };
+  const openGear = () => { setDraft(gear?.gym ? EQUIPMENT : gear?.have ? [...normGear(gear.have), ...(gear.missing?.includes("Tennis court") ? [] : ["Tennis court"])] : usual); setGearOpen(true); };
   const setGear = (g: DayGear | null, label?: string) => {
     if (readOnly) return;
     save((x) => { const G = { ...(x.dayGear || {}) }; if (g) G[sel] = g; else delete G[sel]; x.dayGear = G;

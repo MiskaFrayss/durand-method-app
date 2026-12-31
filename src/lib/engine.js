@@ -225,7 +225,7 @@ function cycleState(a,date){
 }
 
 /* Likes and dislikes (Sébastien: never put what they hate; it can change anytime). */
-const DISLIKES={"Running on a treadmill":e=>e.eq==="Treadmill or bike"&&e.mv==="Run / sprint","Sprints and running":e=>e.mv==="Run / sprint",
+const DISLIKES={"Running on a treadmill":e=>e.eq==="Treadmill","Sprints and running":e=>e.mv==="Run / sprint",
   "Jumping":e=>e.mv==="Jump","Shoulder exercises":e=>e.area==="Shoulder","Upper-body gym work":e=>["Shoulder","Chest","Upper back"].includes(e.area)&&["Gym machine","Barbell","Dumbbells"].includes(e.eq),
   "Machines":e=>e.eq==="Gym machine","Planks and core":e=>e.area==="Abs or obliques","Floor stretching":e=>e.mv==="Stretch"};
 const LIKES={"Court drills":e=>["Tennis court","Cones or agility ladder","Mini hurdles"].includes(e.eq),"Gym strength":e=>e.q1==="Strength"&&["Gym machine","Barbell","Dumbbells","Kettlebell"].includes(e.eq),
@@ -237,7 +237,8 @@ function have(a){
   const s=new Set(["None (bodyweight)","Tennis court","Stick or broom","Towel"]);
   (p.equipment||[]).forEach(x=>s.add(x)); (ob.equipment||[]).forEach(x=>s.add(x));
   if(s.has("Mini hurdles"))s.add("Cones or agility ladder");
-  (ob.noGear||[]).forEach(x=>s.delete(x)); // today-only: things the player said they don't have (incl. "Tennis court", "Stick or broom")
+  if(s.has("Treadmill or bike")){s.add("Bike");s.add("Treadmill");} // older answers (one item before Dec 31)
+  (ob.noGear||[]).forEach(x=>{s.delete(x); if(x==="Treadmill or bike"){s.delete("Bike");s.delete("Treadmill");}}); // today-only: things the player said they don't have (incl. "Tennis court", "Stick or broom")
   return s;
 }
 function levelCap(a){const lv=String((a.level||{}).summary||"");if(ageOf(a)<12)return 1;if(/beginner|NTRP [12]|UTR [1-3]\b/i.test(lv))return 2;return 3;}

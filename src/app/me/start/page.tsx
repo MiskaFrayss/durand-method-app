@@ -3,7 +3,7 @@ import { injuriesOf, syncSetup } from "@/lib/injuries";
 import { buildWeek, recommended, recommendedWeek, type Week } from "@/lib/schedule";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { usePlayer, WEEK, SURFACES, EQUIPMENT, ZONES } from "@/components/playerContext";
+import { usePlayer, WEEK, SURFACES, EQUIPMENT, ZONES, normGear } from "@/components/playerContext";
 import type { AthleteData } from "@/lib/athlete";
 
 type Tour = { name: string; date: string; surface: string; priority: string };
@@ -31,7 +31,7 @@ export default function Setup() {
   const [tennisDays, setTennisDays] = useState<string[]>(WEEK.filter((w) => ob.week ? ob.week[w]?.tennis && ob.week[w].tennis !== "None" : false));
   const rec = recommended(+about.age, about.level);
   const weekOut = (): Week => mode === "recommended" ? recommendedWeek(+about.age, about.level, tennisDays, ob.week) : buildWeek(Object.fromEntries(WEEK.map((w) => [w, week[w]?.fitness || 0])), tennisDays, ob.week);
-  const [equip, setEquip] = useState<string[]>(ob.equipment || []);
+  const [equip, setEquip] = useState<string[]>(normGear(ob.equipment || []));
   const [where, setWhere] = useState<string>(ob.where || "");
   const [inj, setInj] = useState<{ status: string; parts: string[]; note: string }>(ob.injuryNow || { status: "", parts: [], note: "" });
 

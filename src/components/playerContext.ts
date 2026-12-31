@@ -26,7 +26,9 @@ export const dowOf = (ymd: string) => DOW[new Date(ymd + "T12:00:00").getDay()];
 export const SURFACES = ["Hard", "Clay", "Grass", "Indoor hard", "Carpet"] as const;
 export const EQUIPMENT = ["Dumbbells", "Kettlebell", "Resistance bands", "Swiss ball", "Bench", "Plyo box or step", "Bosu or balance pad",
   "Suspension straps", "Mini hurdles", "Cones or agility ladder", "Foam roller", "Stick or broom", "Medicine ball", "Jump rope",
-  "Pull-up bar", "Barbell", "Gym machine", "Treadmill or bike", "Tennis court"];
+  "Pull-up bar", "Barbell", "Gym machine", "Bike", "Treadmill", "Tennis court"];
+/** Older answers had one "Treadmill or bike" item (split Dec 31). */
+export const normGear = (L: string[]) => [...new Set(L.flatMap((x) => (x === "Treadmill or bike" ? ["Bike", "Treadmill"] : [x])))];
 export const ZONES = ["Neck", "Shoulders", "Upper back", "Chest", "Arms", "Elbows / wrists", "Abs / core", "Lower back",
   "Glutes / hips", "Adductors", "Quads", "Hamstrings", "Knees", "Calves", "Ankles / feet"];
 export const MOODS: [string, string][] = [["😄", "Great"], ["🙂", "Good"], ["🙁", "Low"], ["😞", "Bad"]];
