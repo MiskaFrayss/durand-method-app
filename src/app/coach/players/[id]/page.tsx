@@ -10,6 +10,7 @@ import {
   type Athlete, type Note, type Plan,
 } from "@/lib/athlete";
 import { readinessInfo } from "@/lib/readiness";
+import { injuriesOf, type Injury } from "@/lib/injuries";
 import { Trend } from "@/components/Trend";
 import { CoachProgram } from "@/components/CoachProgram";
 import { TESTS, ALL_TESTS, rateTest, resultText, progress, draftNote, RATING_LABEL, testById, type Rating } from "@/lib/tests";
@@ -277,14 +278,33 @@ function CameraCard({ d }: { d: Athlete["data"] }) {
 /* ---------- Program ---------- */
 /* ---------- Check-ins ---------- */
 const MOODS = ["😄", "🙂", "🙁", "😞"];
+/* Injuries followed day by day (src/lib/injuries.ts). */
+function InjuriesCard({ a }: { a: Athlete }) {
+  const all = injuriesOf(a.data || {}), open = all.filter((x) => x.stage !== "fine"), past = all.filter((x) => x.stage === "fine");
+  if (!all.length) return null;
+  const t = today(), last = (x: Injury) => { const k = Object.keys(x.answers || {}).sort().pop(); return k ? `${x.answers![k]} (${k.slice(5)})` : "no answer yet"; };
+  return (
+    <div className="card" style={{ marginBottom: 14 }}>
+      <h2 style={{ margin: "0 0 8px" }}>Injuries</h2>
+      {open.length ? open.map((x) => (
+        <div key={x.id} className="prow" style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "6px 0", borderBottom: "1px solid var(--rule)" }}>
+          <span><b>{x.area}</b> · <span className={`pill ${x.stage === "hurts" ? "red" : "orange"}`}>{x.stage === "hurts" ? "Hurts: zone off" : "Recovering: light work"}</span></span>
+          <span className="muted">{daysBetween(x.start, t)} days · from {x.source === "setup" ? "set-up" : x.source === "check" ? "morning check" : "an exercise"} · last: {last(x)}</span>
+        </div>)) : <p className="muted">No open injury.</p>}
+      {past.length > 0 && <p className="muted" style={{ marginTop: 8 }}>History: {past.map((x) => `${x.area} (${x.start.slice(0, 7)}${x.closedAt ? ` → fine ${x.closedAt.slice(5)}` : ""})`).join(" · ")}</p>}
+    </div>
+  );
+}
+
 function CheckinsTab({ a }: { a: Athlete }) {
   const C = a.data?.checkins || {};
   const keys = Object.keys(C).sort().reverse();
   const m = (v: number | undefined | null, invert = false) => v == null ? <span className="muted">–</span> : <span className="meter"><i style={{ width: `${invert ? 100 - v : v}%` }} /></span>;
-  if (!keys.length) return <div className="card empty">{a.plan === "tour" ? "No morning checks yet." : "Morning checks are a Tour feature."}</div>;
+  if (!keys.length) return <><InjuriesCard a={a} /><div className="card empty">{a.plan === "tour" ? "No morning checks yet." : "Morning checks are a Tour feature."}</div></>;
   const r = readinessInfo(a.data || {});
   return (
     <>
+    <InjuriesCard a={a} />
     <div className="card" style={{ marginBottom: 14 }}>
       <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "baseline", marginBottom: 8 }}>
         <h2 style={{ margin: 0 }}>Readiness</h2>

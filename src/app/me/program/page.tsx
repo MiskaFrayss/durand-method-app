@@ -7,6 +7,8 @@ import Link from "next/link";
 import { usePlayer, EQUIPMENT } from "@/components/playerContext";
 import { loadFor } from "@/lib/loads";
 import ProgramCalendar from "@/components/ProgramCalendar";
+import InjuryAsk from "@/components/InjuryAsk";
+import { addInjury, breakUntil, injuriesOf, zoneOf } from "@/lib/injuries";
 import { addDays, dow, engineView, sessionOn, programStart, plannedCode, exById, hasProgram, mediaUrl, programReady, sessionFor, customSessionFor, today, useCatalog, type DayGear, type Item, type SessionLog } from "@/lib/program";
 
 export default function Program() {
@@ -19,6 +21,7 @@ export default function Program() {
   const [now, setNow] = useState(() => Date.now());
   const [gearOpen, setGearOpen] = useState(false);
   const [cal, setCal] = useState<string | null>(null);
+  const [hurt, setHurt] = useState<string | null>(null);
   const [draft, setDraft] = useState<string[]>([]);
   const sp = useSearchParams();
   const [tab, setTab] = useState<"main" | "rehab">(sp.get("tab") === "rehab" ? "rehab" : "main");
@@ -55,6 +58,9 @@ export default function Program() {
     if (s && !s.rest && !l.done && all.length && all.every((x) => L.has(x))) { l.done = true; l.doneAt = new Date().toISOString(); l.type = s.name; l.code = s.code; l.seq = s.seq; }
   });
   const finish = () => upd((l) => { if (l.done) { l.done = false; delete l.doneAt; return; } l.done = true; l.doneAt = new Date().toISOString(); l.type = s!.name; l.code = s!.code; l.seq = s!.seq; });
+  // "This hurts": just this exercise (out for 2 weeks) or the whole area (tracked as an injury, asked about each day).
+  const hurtEx = (id: string) => { if (!readOnly) save((x) => { x.exBreaks = { ...(x.exBreaks || {}), [id]: breakUntil() }; }); setHurt(null); setOpen(null); };
+  const hurtZone = (z: string) => { if (!readOnly) save((x) => { x.injuries = addInjury(injuriesOf(x), z, "exercise", { lv: 50 }); }); setHurt(null); setOpen(null); };
   const dislike = (id: string) => { if (!readOnly && confirm("Swap this exercise for another one that works the same thing? We won't give you this one again.")) save((x) => { x.dislikedEx = [...new Set([...(x.dislikedEx || []), id])]; }); setOpen(null); };
   // Equipment today: start from today's change if any, else the usual set-up (everything if full gym).
   const ob = a.data?.onboarding || {}, usualGym = a.data?.profile?.setup === "Full gym access";
@@ -96,7 +102,17 @@ export default function Program() {
             {e.tgt && <p className="phelp">Target: {e.tgt}{e.tempo ? ` · tempo ${e.tempo}` : ""}</p>}
             {(e.easy || e.hard) && <p className="phelp">{e.easy ? `Easier: ${e.easy}` : ""}{e.easy && e.hard ? " · " : ""}{e.hard ? `Harder: ${e.hard}` : ""}</p>}
             <p className="phelp">{[e.eq, e.area, e.q1].filter(Boolean).join(" · ")}</p>
-            {!readOnly && !rehab && <button type="button" className="plink" onClick={() => dislike(e.id)}>I don&apos;t like this one: swap it</button>}
+            {!readOnly && !rehab && <p className="exacts"><button type="button" className="plink" onClick={() => dislike(e.id)}>I don&apos;t like this one</button><button type="button" className="plink" onClick={() => setHurt(hurt === k ? null : k)}>This hurts</button></p>}
+            {hurt === k && (
+              <div className="hurtbox">
+                <b>What hurts?</b>
+                <div className="pchips">
+                  <button type="button" className="pchip" onClick={() => hurtEx(e.id)}>Just this exercise</button>
+                  {zoneOf(e.area) && <button type="button" className="pchip" onClick={() => hurtZone(zoneOf(e.area)!)}>My {zoneOf(e.area)!.toLowerCase()}</button>}
+                </div>
+                <p className="phelp">Sharp pain, swelling or a joint giving way: stop and see a doctor or physio.</p>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -142,6 +158,7 @@ export default function Program() {
       {!days.includes(sel) && sel < t && (
         <p className="phelp" style={{ margin: "0 0 8px" }}>{dow(sel)} {+sel.slice(8)}/{+sel.slice(5, 7)}: {log.done ? `done ✓${log.auto ? " (counted for you: most exercises were ticked)" : ""}${log.rpe != null ? ` · effort ${Math.round(log.rpe / 10)}/10` : ""}` : log.doneEx?.length ? `${log.doneEx.length} exercises ticked, not finished` : "nothing logged this day"}</p>
       )}
+      {sel === t && !rehab && <InjuryAsk />}
       {s ? (
         <div className="pcard">
           <h2 style={{ marginBottom: 4 }}>{s.name} {!s.rest && <small className="pmuted">· about {s.min} min</small>}</h2>

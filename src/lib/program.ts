@@ -1,6 +1,7 @@
 /* Typed wrapper around the V1 program engine (engine.js) + catalog loading. */
 import { useEffect, useState } from "react";
 import type { Athlete, AthleteData } from "./athlete";
+import { injuriesOf } from "./injuries";
 // plain JS module (ported from V1)
 import * as E from "./engine.js";
 
@@ -39,16 +40,17 @@ export function engineView(a: Athlete): AthleteData {
   for (const k of Object.keys(d.onboarding.week || {})) { const w = d.onboarding.week[k]; if (w && w.min == null && +w.fitness) w.min = +w.fitness; }
   const live = a.status === "active" || a.status === "paused";
   d.plan = { picked: live && a.status === "active" ? PLAN_V1[a.plan] : "baseline" };
-  // Pain from the morning checks → open pains (the engine keeps load off that zone; mild + recent = train carefully).
-  if (!Array.isArray(d.pains) || !d.pains.length) {
-    const ck = d.checkins as Record<string, { pain?: boolean; painAreas?: string[]; painLv?: number; painFlags?: string[] }>;
-    const keys = Object.keys(ck).sort().reverse().slice(0, 3);
-    const latest = keys.find((k) => ck[k]?.pain != null);
-    if (latest && ck[latest].pain) {
-      const start = [...keys].reverse().find((k) => ck[k]?.pain) || latest;
-      d.pains = (ck[latest].painAreas || []).map((area, i) => ({ id: `ck${i}`, area, status: "open", start, lv: ck[latest].painLv ?? 50, maxLv: ck[latest].painLv ?? 50, flags: ck[latest].painFlags || [] }));
-    }
-  }
+  // Injuries (src/lib/injuries.ts): "hurts" → open pain (zone off; mild + recent = train carefully), "recovering" → light work only,
+  // every injury ever logged → skip the exercises known to stress that zone.
+  const inj = injuriesOf(d);
+  d.pains = inj.filter((x) => x.stage === "hurts").map((x) => ({ id: x.id, area: x.area, status: "open", start: x.start, lv: x.lv ?? 50, maxLv: x.lv ?? 50, flags: x.flags || [], rising: Object.values(x.answers || {}).includes("worse") }));
+  d.injHurt = []; // pains above already keep these zones off
+  d.injRecov = [...new Set(inj.filter((x) => x.stage === "recovering").map((x) => x.area))];
+  d.injury = { parts: [...new Set(inj.map((x) => x.area))].map((part) => ({ part })) };
+  d.onboarding.injuryNow = null;
+  // Single exercises that hurt ("This hurts" → just this exercise): out for 2 weeks.
+  const br = Object.entries((d.exBreaks || {}) as Record<string, string>).filter(([, until]) => until >= E.today()).map(([id]) => id);
+  if (br.length) d.coach = { ...(d.coach || {}), ban: [...new Set([...(d.coach?.ban || []), ...br])] };
   // Exercises to keep out of the main workouts while the personal program runs (e.g. overhead work during shoulder rehab).
   const cp = d.customProgram as CustomProgram | undefined;
   if (cp && (cp.avoid?.length || cp.avoidMatch) && (!cp.avoidUntil || E.today() <= cp.avoidUntil)) {

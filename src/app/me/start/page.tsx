@@ -1,4 +1,5 @@
 "use client";
+import { injuriesOf, syncSetup } from "@/lib/injuries";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { usePlayer, WEEK, SURFACES, EQUIPMENT, ZONES } from "@/components/playerContext";
@@ -47,6 +48,7 @@ export default function Setup() {
       save((x) => {
         x.contact = { ...x.contact, firstName: about.firstName.trim(), lastName: about.lastName.trim() };
         x.profile = { ...x.profile, age: +about.age || x.profile?.age, gender: about.gender, hand: about.hand, level: about.level };
+        if (step >= 4) x.injuries = syncSetup(injuriesOf(x), inj, Array.isArray(x.injuries) ? x.onboarding?.injuryNow : null);
         x.onboarding = { ...x.onboarding, surfaces: surf, tournaments: tours.filter((t) => t.date), week, equipment: equip, where, injuryNow: inj, step: step + 1 };
       });
       setStep(step + 1); window.scrollTo(0, 0); return;
@@ -54,6 +56,7 @@ export default function Setup() {
     await save((x) => {
       x.contact = { ...x.contact, firstName: about.firstName.trim(), lastName: about.lastName.trim() };
       x.profile = { ...x.profile, age: +about.age, gender: about.gender, hand: about.hand, level: about.level };
+      x.injuries = syncSetup(injuriesOf(x), inj, Array.isArray(x.injuries) ? x.onboarding?.injuryNow : null);
       x.onboarding = { ...x.onboarding, done: true, completedAt: x.onboarding?.completedAt || new Date().toISOString().slice(0, 10),
         surfaces: surf, tournaments: tours.filter((t) => t.date), week, equipment: equip, where, injuryNow: inj };
     });

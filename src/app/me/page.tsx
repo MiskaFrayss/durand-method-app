@@ -1,4 +1,5 @@
 "use client";
+import InjuryAsk from "@/components/InjuryAsk";
 import Link from "next/link";
 import { usePlayer, can, dowOf } from "@/components/playerContext";
 import { progress } from "@/lib/tests";
@@ -137,7 +138,7 @@ export default function Today() {
     <>
       <h1 className="phello">{first ? `Hi ${first}` : "Hi there"}</h1>
       <p className="pmuted" style={{ marginBottom: 18 }}>{dowOf(t)} {t} · {planLabel(a.plan)}</p>
-      <div className="tiles">{checkCard}<TodaySession />{cards}<InstallTip /></div>
+      <div className="tiles"><InjuryAsk />{checkCard}<TodaySession />{cards}<InstallTip /></div>
     </>
   );
 }

@@ -523,3 +523,10 @@ input[type="range"] { accent-color: var(--ball); width: 100%; }
 .calclose { position: absolute; top: 8px; right: 10px; z-index: 1; border: 0; background: transparent; color: var(--muted-dark); font-size: 16px; padding: 4px; }
 .calpop .calhead { padding-right: 0; margin-top: 18px; }
 .calday.off, .calday.off.s-miss, .calday.off[aria-current="true"], .calday.off.today { box-shadow: none; border-color: transparent; background: transparent; }
+.injask { display: grid; gap: 8px; border-color: rgba(255, 213, 138, .45); }
+.injask ul { margin: 0 0 0 18px; display: grid; gap: 4px; }
+.injask .plink { justify-self: start; }
+.pwrap > .injask { margin-bottom: 12px; }
+.hurtbox { display: grid; gap: 6px; margin-top: 8px; padding: 10px; border: 1px solid var(--hair); border-radius: 10px; }
+.hurtbox .pchips { gap: 6px; }
+.exacts { display: flex; gap: 18px; flex-wrap: wrap; }

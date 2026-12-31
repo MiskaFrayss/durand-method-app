@@ -95,6 +95,13 @@ export function athleteAlerts(a: Athlete): Alert[] {
   if (a.status === "cancelled") return [];
   const out: Alert[] = [], who = fullName(a), d = a.data || {}, t = today();
   const C = d.checkins || {};
+  // Injuries followed day by day: worse today, or still hurting after a week → Sébastien follows up.
+  for (const x of (Array.isArray(d.injuries) ? d.injuries : []) as { area: string; stage: string; start: string; answers?: Record<string, string> }[]) {
+    if (x.stage !== "hurts") continue;
+    const n = daysBetween(x.start, t);
+    if (x.answers?.[t] === "worse") out.push({ athleteId: a.id, who, what: `${x.area} getting worse`, detail: `Injury since ${x.start}`, urgency: "red", dueHours: 12, ageHours: 0, owner: "Sébastien", tab: "checkins" });
+    else if (n >= 7) out.push({ athleteId: a.id, who, what: `${x.area} still hurting after ${n} days`, detail: "Check in personally", urgency: "orange", dueHours: 24, ageHours: 0, owner: "Sébastien", tab: "checkins" });
+  }
   // Pain, sickness: 12 h
   for (const k of Object.keys(C).sort().reverse().slice(0, 3)) {
     const c = C[k] || {};

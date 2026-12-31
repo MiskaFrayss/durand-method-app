@@ -199,12 +199,12 @@ function loadState(a,date){
   const pain=op.filter(p=>!mildPain(p,date)).map(p=>p.area), restr=activeRestrictions(a,date).map(r=>r.area);
   pain.concat(restr).forEach(x=>rest.add(x));
   /* Set-up "Something hurts" (Phil, Dec 31): that zone is off, like pain in the morning check, until the player updates it. */
-  const ob=a.onboarding||{}, inj=ob.injuryNow||{}, hurt=inj.status==="Something hurts"?(inj.parts||[]):[];
+  /* Injuries "hurts" arrive as open pains (see program.ts engineView); "recovering" → light, controlled work only. */
+  const hurt=a.injHurt||[];
   hurt.forEach(x=>{if(!pain.includes(x))rest.add(x);});
-  if(hurt.some(x=>JOINT_ZONES.has(x)))joint=true;
   if(pain.some(x=>JOINT_ZONES.has(x)))joint=true;
   const ret=returnPhase(a,date);
-  const recov=inj.status==="Recovering from an injury"?(inj.parts||[]):[], old=inj.status==="An old injury, fine now"?(inj.parts||[]):[];
+  const recov=a.injRecov||[], old=[];
   return {rest,joint,pain,restr,ret,mild,hurt,recov,old,absorbed:[]};
 }
 function soreDue(){return [];}

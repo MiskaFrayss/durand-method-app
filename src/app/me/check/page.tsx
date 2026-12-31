@@ -3,6 +3,7 @@ import { useState } from "react";
 import { usePlayer, can, ZONES, MOODS, dowOf } from "@/components/playerContext";
 import { today } from "@/lib/athlete";
 import { addDays, planChanges, useCatalog } from "@/lib/program";
+import { ANSWERS, addInjury, answerInjury, injuriesOf, type Answer } from "@/lib/injuries";
 
 type Check = { sleepQ?: number; fatigue?: number; mood?: number; sore?: number; soreAreas?: string[]; pain?: boolean;
   painAreas?: string[]; painLv?: number; painFlags?: string[]; ill?: boolean; fever?: boolean; note?: string; at?: string };
@@ -26,6 +27,9 @@ export default function MorningCheck() {
   const [f, setF] = useState<Check>(saved || {});
   const [done, setDone] = useState(!!saved);
   const [pop, setPop] = useState<{ title: string; lines: string[] } | null>(null);
+  // Open injuries get one tap a day: gone, better, same or worse.
+  const inj = injuriesOf(a.data || {}), ask = inj.filter((x) => x.stage !== "fine" && x.start !== t);
+  const [ans, setAns] = useState<Record<string, Answer>>(() => Object.fromEntries(ask.filter((x) => x.answers?.[t]).map((x) => [x.id, x.answers![t]])));
   const ready = useCatalog();
   const set = (p: Partial<Check>) => { setF({ ...f, ...p }); setDone(false); };
   const tog = (k: "soreAreas" | "painAreas" | "painFlags", v: string) => { const L = f[k] || []; set({ [k]: L.includes(v) ? L.filter((x) => x !== v) : [...L, v] }); };
@@ -41,18 +45,22 @@ export default function MorningCheck() {
   }
 
   // Untouched sliders: sleep and energy = middle spot, soreness = none (Phil, Dec 31): only mood and the yes/no questions must be answered.
-  const missing = f.mood == null || f.pain == null || f.ill == null;
+  const missing = f.mood == null || f.pain == null || f.ill == null || ask.some((x) => !ans[x.id]);
   async function submit() {
     const g = { ...f, sleepQ: f.sleepQ ?? 50, fatigue: f.fatigue ?? 50, sore: f.sore ?? 0 };
     setF(g);
-    const before = a, after = { ...a, data: { ...a.data, checkins: { ...C, [t]: { ...g } } } };
-    await save((x) => { x.checkins = { ...x.checkins, [t]: { ...g, at: new Date().toISOString() } }; }, { quiet: true });
+    // Injuries: today's answers, then any new pain becomes an injury that we follow day by day.
+    const injLines: string[] = [];
+    let list = inj.map((x) => { if (!ans[x.id] || x.stage === "fine" || x.start === t) return x; const r = answerInjury(x, ans[x.id], t); injLines.push(...r.lines); return r.next; });
+    if (g.pain) for (const area of g.painAreas || []) list = addInjury(list, area, "check", { lv: g.painLv, flags: g.painFlags }, t);
+    const before = a, after = { ...a, data: { ...a.data, injuries: list, checkins: { ...C, [t]: { ...g } } } };
+    await save((x) => { x.injuries = list; x.checkins = { ...x.checkins, [t]: { ...g, at: new Date().toISOString() } }; }, { quiet: true });
     setDone(true);
     // One pop-up: what changed in the session (any answer: sleep, energy, pain, sick…), plus what soreness means for the area.
     let ch: { title: string; lines: string[] } | null = null;
     try { ch = ready ? planChanges(before, after) : null; } catch { ch = null; }
     const so = !g.pain && !g.ill ? soreImpact(g) : null;
-    if (ch || so) setPop({ title: ch?.title || so!.title, lines: [...(ch?.lines || []), ...(so?.lines || []).filter((l) => !(ch && /^No change/.test(l)))] });
+    if (ch || so || injLines.length) setPop({ title: ch?.title || so?.title || "Thanks for the update", lines: [...injLines, ...(ch?.lines || []), ...(so?.lines || []).filter((l) => !(ch && /^No change/.test(l)))] });
   }
   /* What today's soreness changes (Phil, Dec 31). Words only, no numbers: Sébastien wants sliders without numbers. */
   function soreImpact(g: Check): { title: string; lines: string[] } | null {
@@ -89,8 +97,12 @@ export default function MorningCheck() {
           <div><span className="plabel">Where are you sore?</span><div className="pchips">{ZONES.map((z) => (
             <button key={z} type="button" className="pchip" aria-pressed={(f.soreAreas || []).includes(z)} onClick={() => tog("soreAreas", z)}>{z}</button>))}</div></div>
         )}
+        {ask.map((x) => (
+          <div key={x.id}><span className="plabel">{x.area}{x.stage === "recovering" ? " (recovering)" : ""}: how is it today?</span>
+            <div className="pchips">{ANSWERS.map(([k, l]) => <button key={k} type="button" className="pchip" aria-pressed={ans[x.id] === k} onClick={() => { setAns({ ...ans, [x.id]: k }); setDone(false); }}>{l}</button>)}</div></div>
+        ))}
         <div>
-          <span className="plabel">Any pain (not soreness)?</span>{yn("pain", f.pain)}
+          <span className="plabel">{ask.length ? "Any new pain (not soreness)?" : "Any pain (not soreness)?"}</span>{yn("pain", f.pain)}
           <details className="pvs"><summary>Soreness or pain? How to tell</summary>
             <p><b>Soreness (normal):</b> a dull, spread-out ache in the muscles you worked, often both sides, peaks 24 to 48 h after, eases once warmed up.</p>
             <p><b>Pain (tell us):</b> sharp or in one precise spot, often a joint or tendon, gets worse with movement, swelling, night pain, or still there after 3 days.</p>
@@ -110,7 +122,7 @@ export default function MorningCheck() {
         <label>Anything Sébastien should know? <span className="phelp">Optional</span>
           <input className="pin" value={f.note || ""} onChange={(e) => set({ note: e.target.value })} /></label>
         <button type="button" className="btn btn-ball" disabled={missing || readOnly} onClick={submit}>{saved ? "Update" : "Save"}</button>
-        {missing && !done && <p className="phelp">Answer sleep, energy, mood, soreness, pain and sick to save.</p>}
+        {missing && !done && <p className="phelp">Answer mood, pain{ask.length ? ", your injury" : ""} and sick to save.</p>}
         {done && (
           <div className={f.pain || f.ill ? "pwarn" : "pok"}>
             {f.ill ? "Rest today: recovery only. Sébastien has been told." : f.pain
