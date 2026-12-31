@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePlayer } from "@/components/playerContext";
+import { routineFor } from "@/lib/routine";
 import { addDays, dow, engineView, hasProgram, programReady, sessionFor, customSessionFor, today, useCatalog, type SessionLog } from "@/lib/program";
 
 export function TodaySession() {
@@ -25,6 +26,7 @@ export function TodaySession() {
   const r = custom ? customSessionFor(v, t) : null, R = (a.data?.rehabLogs || {}) as Record<string, SessionLog>;
   let nextDay: string | null = null;
   if (!s && mainOn) for (let k = 1; k <= 7; k++) { const d = addDays(t, k); if (sessionFor(v, d)) { nextDay = d; break; } }
+  const rt = !s && mainOn ? routineFor(v, t) : null, RL = (a.data?.routines || {}) as Record<string, SessionLog>;
   const mins = toRate ? (now - new Date(S[toRate].doneAt!).getTime()) / 6e4 : 0;
 
   return (
@@ -54,6 +56,10 @@ export function TodaySession() {
           <h3>{s.rest ? s.name : `${s.name} · about ${s.min} min`}</h3>
           <p>{S[t]?.done ? "Done ✓ Great work." : s.rest ? s.notes[0] : `${s.warm.length + s.main.length + s.cool.length} exercises${s.notes[0] ? ". " + s.notes[0] : ""}`}</p>
           <Link className="btn btn-ball btn-sm" href={href("/me/program")}>{S[t]?.done ? "See my week" : "Open today's session"}</Link>
+        </> : rt ? <>
+          <h3>{rt.name} · about {rt.min} min</h3>
+          <p>{RL[t]?.done ? "Done ✓ Great work." : `No workout today: ${rt.warm.length + rt.main.length + rt.cool.length} light exercises.${nextDay ? ` Next workout: ${dow(nextDay)}.` : ""}`}</p>
+          <Link className="btn btn-ball btn-sm" href={href("/me/program")}>{RL[t]?.done ? "See my week" : "Open"}</Link>
         </> : <>
           <h3>No fitness today</h3>
           <p>{nextDay ? `Next session: ${dow(nextDay)} ${nextDay.slice(5)}.` : "Rest day."} Tennis only, or rest.</p>

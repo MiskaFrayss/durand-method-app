@@ -5,7 +5,7 @@ export const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export type Week = Record<string, { fitness: number; tennis: string }>;
 
 /** Competitive level from the free-text answer (UTR 8+, NTRP/USTA 4.5+, ranking, college, pro). */
-function competitive(level: string) {
+export function competitive(level: string) {
   const l = level.toLowerCase(), utr = l.match(/utr\s*(\d+(\.\d+)?)/), ntrp = l.match(/(ntrp|usta)\s*(\d(\.\d)?)/);
   return (utr && +utr[1] >= 8) || (ntrp && +ntrp[2] >= 4.5) || /rank|atp|wta|itf|college|ncaa|pro\b|national/.test(l);
 }
