@@ -59,12 +59,10 @@ export default function Program() {
   const log = logs[sel] || {};
   const doneEx = new Set(log.doneEx || []);
   const upd = (fn: (l: SessionLog) => void) => { if (!readOnly) save((x) => { const S = { ...(x[logKey] || {}) }; const l = { ...(S[sel] || {}) }; fn(l); S[sel] = l; x[logKey] = S; }, { quiet: true }); };
-  // Ticking the last exercise marks the session done by itself (people forget the button).
-  const tick = (id: string) => upd((l) => {
-    const L = new Set(l.doneEx || []); if (L.has(id)) L.delete(id); else L.add(id); l.doneEx = [...L];
-    const all = s ? [...s.warm, ...s.main, ...core, ...s.cool].map((x) => x.id) : [];
-    if (s && !s.rest && !l.done && all.length && all.every((x) => L.has(x))) { l.done = true; l.doneAt = new Date().toISOString(); l.type = s.name; l.code = s.code; l.seq = s.seq; }
-  });
+  // The player always presses "Mark session done" themselves (Phil, Dec 31: it feels good). If they forget, a session with most
+  // exercises ticked is counted the next day (forgottenSessions).
+  const tick = (id: string) => upd((l) => { const L = new Set(l.doneEx || []); if (L.has(id)) L.delete(id); else L.add(id); l.doneEx = [...L]; });
+  const allTicked = !!s && !s.rest && [...s.warm, ...s.main, ...core, ...s.cool].every((x) => doneEx.has(x.id));
   const finish = () => upd((l) => { if (l.done) { l.done = false; delete l.doneAt; return; } l.done = true; l.doneAt = new Date().toISOString(); l.type = s!.name; l.code = s!.code; l.seq = s!.seq; });
   // "This hurts": just this exercise (out for 2 weeks) or the whole area (tracked as an injury, asked about each day).
   const hurtEx = (id: string) => { if (!readOnly) save((x) => { x.exBreaks = { ...(x.exBreaks || {}), [id]: breakUntil() }; }); setHurt(null); setOpen(null); };
@@ -204,7 +202,8 @@ export default function Program() {
           )}
           {!s.rest && (sel === t ? (
             <div style={{ marginTop: 10 }}>
-              <button className={`btn ${log.done ? "btn-ghostd" : "btn-ball"} bigbtn`} disabled={readOnly} onClick={finish}>{log.done ? "Session done ✓ (tap to undo)" : "Mark session done"}</button>
+              {allTicked && !log.done && <p className="phelp" style={{ textAlign: "center", marginBottom: 6 }}>Every exercise ticked. Bravo! 🎉</p>}
+              <button className={`btn ${log.done ? "btn-ghostd" : "btn-ball"} bigbtn ${allTicked && !log.done ? "pulse" : ""}`} disabled={readOnly} onClick={finish}>{log.done ? "Session done ✓ (tap to undo)" : "Mark session done"}</button>
               {log.done && log.rpe == null && !rehab && !rt && <p className="phelp" style={{ marginTop: 8 }}>{mins < 10 ? `Rate how hard it was in about ${Math.max(1, Math.min(15, Math.ceil(15 - mins)))} min, once you've cooled down (on your Today page).` : "Rate how hard it was on your Today page."}</p>}
               {log.done && log.rpe != null && !rehab && !rt && <p className="phelp" style={{ marginTop: 8 }}>Rated ✓. Tomorrow&apos;s morning check tells us how your body absorbed it.</p>}
             </div>
