@@ -343,9 +343,11 @@ function seqFor(a,date){
 }
 const ROT=["S","P","M"];
 /* Load level per session type, from how the last ones were rated and absorbed (memos: too hard, too easy, absorption). */
+/* A logged session counts as this type by its code (its shown name can vary, e.g. "Upper body and core"). */
+const sameType=(s,name)=>s.type===name||(!!s.code&&!!TYPES[s.code]&&TYPES[s.code].name===name);
 function loadLevel(a,typeName,before){
   const S=a.sessions||{}; let lv=0, easy=0, absorbed=0, why="";
-  Object.keys(S).filter(d=>S[d].done&&S[d].type===typeName&&d<before).sort().forEach(d=>{const s=S[d], r=s.rpe;
+  Object.keys(S).filter(d=>S[d].done&&sameType(S[d],typeName)&&d<before).sort().forEach(d=>{const s=S[d], r=s.rpe;
     const heavy=[s.sore24,s.sore48].some(x=>x&&x.level==="Heavy");
     if((r!=null&&r>=85)||heavy){lv--;easy=0;absorbed=0;why=heavy?"heavy soreness after the last one":"the last one felt very hard";}
     else if(r!=null&&r<=30){easy++;absorbed=0;if(easy>=2){lv++;easy=0;why="rated easy twice in a row";}}
@@ -473,7 +475,7 @@ function sessionFor(a,date){
   if(lv<0&&forceLv==null)notes.push("Easing off: "+LL.why+". We build back up once it's absorbed.");
   if(type!=="M")notes.push(`Built for ${cond.source==="tournament"?"your tournament: ":""}${paceWord(cond.pace)} pace, ${bounceWord(cond.bounce)} bounce.`);
   /* Zones that were (very) sore after the last session of this type: cut only the exercises that hit them (memo 13). */
-  const prevSore=(()=>{const SS=a.sessions||{};const d=Object.keys(SS).filter(k=>SS[k].done&&SS[k].type===T.name&&k<date).sort().pop();if(!d)return {};const out={};
+  const prevSore=(()=>{const SS=a.sessions||{};const d=Object.keys(SS).filter(k=>SS[k].done&&sameType(SS[k],T.name)&&k<date).sort().pop();if(!d)return {};const out={};
     [SS[d].sore24,SS[d].sore48].filter(Boolean).forEach(x=>{const l=x.v!=null?(x.v>=80?"very":x.v>=55?"heavy":null):(x.level==="Heavy"?"heavy":null);if(l)(x.areas||[]).forEach(z=>{if(out[z]!=="very")out[z]=l;});});return out;})();
   const ctx={cond,trans,stage,load,gap,eve:gap===1,cycle,ut};
   const pool=candidates(a,date,ctx), weak=summary(a).weak;
@@ -522,7 +524,7 @@ function sessionFor(a,date){
     if(load.mild.some(z=>hitsZone(e,z)))extra.push("Light pain here: go easy, and stop if it gets worse.");
     const rz=load.ret.find(z=>hitsZone(e,z)); if(rz)extra.push("Return phase: "+retPct(a,rz)+" of your usual load.");
     return {id:e.id,sets,dose:e.reps?e.reps+" reps":e.t?e.t+" sec":"1 run",perSide:e.sides==="One side at a time",rest:e.rest,extra};};
-  const s={date,seq,type,code:type,name:T.name,notes,warm:warm.map(fmt),main:main.map(fmt),cool:cool.map(fmt),min:len,lv};
+  const s={date,seq,type,code:type,name:focus==="upper"?"Upper body and core":focus==="lower"?T.name+" (lower body)":T.name,notes,warm:warm.map(fmt),main:main.map(fmt),cool:cool.map(fmt),min:len,lv};
   if(T.intervals&&taper<2&&len>=30&&!(stage==="circa"&&taper)){s.intervals=intervalBlock(a,cond,taper||keepInt); if(cycle&&cycle.active)s.intervals.where="On a bike or in the pool this week: no impact.";}
   if(trans&&trans.kind==="toHard")s.extraBlock={name:"Impact re-entry",rx:trans.half===1?"5–8 min easy jog + 2 × 1 min easy rope":"3 × 1 min rope + 3 × 5 small two-foot hops",cue:"Soft landings, quiet feet. Stop if a joint hurts."};
   else if(len<=20&&type!=="K")s.extraBlock={name:"20-minute circuit",rx:"3–4 min of mobility, then 3 rounds of the main exercises: 30 s on / 15 s off",cue:"20 minutes is much better than nothing. Keep moving, short rests."};
