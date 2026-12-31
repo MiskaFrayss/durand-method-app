@@ -2,7 +2,7 @@
 /* Calendar of the player's sessions (Phil, Dec 31): month or week view, ✓ on days done, filter done / missed / to come,
    tap a day to open that session. */
 import { useMemo, useState } from "react";
-import { addDays, dow, plannedCode, today, type SessionLog } from "@/lib/program";
+import { addDays, dow, plannedCode, sessionOn, today, type SessionLog } from "@/lib/program";
 import type { AthleteData } from "@/lib/athlete";
 
 type St = "done" | "part" | "miss" | "plan" | "rest";
@@ -19,15 +19,6 @@ export default function ProgramCalendar({ v, logs, rehab, start, sel, onPick }: 
   const [anchor, setAnchor] = useState(sel);
   const [filt, setFilt] = useState<"all" | "done" | "miss" | "plan">("all");
 
-  const status = (d: string): { st: St; code: string | null } => {
-    const l = logs[d], code = l?.code || plannedCode(v, d, rehab);
-    if (l?.done) return { st: "done", code };
-    if (l?.doneEx?.length) return { st: "part", code };
-    if (!code) return { st: "rest", code: null };
-    if (d < t) return { st: d >= start ? "miss" : "rest", code: d >= start ? code : null };
-    return { st: "plan", code };
-  };
-
   const { first, cells, title } = useMemo(() => {
     if (mode === "week") {
       const m = monday(anchor), c = [...Array(7)].map((_, k) => addDays(m, k)), e = c[6];
@@ -39,6 +30,21 @@ export default function ProgramCalendar({ v, logs, rehab, start, sel, onPick }: 
     const c: string[] = []; for (let d = m; d <= last || c.length % 7; d = addDays(d, 1)) c.push(d);
     return { first: f, cells: c, title: `${MON[mo - 1]} ${y}` };
   }, [mode, anchor]);
+  // Today and later: the real session the program will give (it rotates in order, so the weekday alone can't tell).
+  const real = useMemo(() => Object.fromEntries(cells.filter((d) => d >= t).map((d) => { const x = sessionOn(v, d, rehab); return [d, x && !x.rest ? { code: x.code, name: x.name } : null]; })), [cells, v, rehab, t]);
+  const upcoming = (d: string) => real[d] ?? null;
+  const status = (d: string): { st: St; code: string | null; name?: string } => {
+    const l = logs[d];
+    if (l?.done || l?.doneEx?.length) {
+      const u = !l.code && !l.type ? sessionOn(v, d, rehab) : null;
+      return { st: l.done ? "done" : "part", code: l.code || u?.code || null, name: l.type || u?.name };
+    }
+    if (d >= t) { const u = upcoming(d); return u ? { st: "plan", code: u.code, name: u.name } : { st: "rest", code: null }; }
+    // Past day with nothing logged: missed if it was a training day (type unknown, the rotation moves on).
+    if (rehab) { const u = sessionOn(v, d, rehab); return u && d >= start ? { st: "miss", code: u.code, name: u.name } : { st: "rest", code: null }; }
+    return plannedCode(v, d, rehab) && d >= start ? { st: "miss", code: null, name: "Session" } : { st: "rest", code: null };
+  };
+
   const inRange = (d: string) => mode === "week" || d.slice(0, 7) === first.slice(0, 7);
   const days = cells.filter(inRange).map((d) => ({ d, ...status(d) }));
   const done = days.filter((x) => x.st === "done").length, miss = days.filter((x) => x.st === "miss").length, part = days.filter((x) => x.st === "part").length;
@@ -52,7 +58,7 @@ export default function ProgramCalendar({ v, logs, rehab, start, sel, onPick }: 
     setAnchor(`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-01`);
   };
   const mark = (st: St) => st === "done" ? "✓" : st === "part" ? "½" : st === "miss" ? "✕" : "";
-  const label = (x: { d: string; st: St; code: string | null }) => logs[x.d]?.type || (x.code ? NAME[x.code] || "Session" : "Rest");
+  const label = (x: { d: string; st: St; code: string | null; name?: string }) => x.name || (x.code ? NAME[x.code] || "Session" : x.st === "rest" ? "Rest" : "Session");
 
   return (
     <div className="pcard calcard">
