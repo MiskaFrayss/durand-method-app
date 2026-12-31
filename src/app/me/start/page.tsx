@@ -1,6 +1,6 @@
 "use client";
 import { injuriesOf, syncSetup } from "@/lib/injuries";
-import { buildWeek, recommended, recommendedWeek, type Week } from "@/lib/schedule";
+import { buildWeek, competitive, recommended, recommendedWeek, type Week } from "@/lib/schedule";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { usePlayer, WEEK, SURFACES, EQUIPMENT, ZONES, normGear } from "@/components/playerContext";
@@ -131,7 +131,7 @@ export default function Setup() {
             <span className="plabel">How much time for fitness?</span>
             <button type="button" className="weekopt" aria-pressed={mode === "recommended"} onClick={() => setMode("recommended")}>
               <b>What Sébastien recommends <em>Best</em></b>
-              <span>For you: {rec.sessions} sessions a week, about {rec.min} min ({rec.days.join(", ")}).</span>
+              <span>For you: {rec.sessions} sessions a week, about {rec.min} min ({rec.days.join(", ")}){+about.age >= 35 ? ", plus mobility and core on the other days" : +about.age >= 12 && competitive(about.level) ? ", plus mobility and core every day" : ""}.</span>
             </button>
             <button type="button" className="weekopt" aria-pressed={mode === "custom"} onClick={() => { if (mode !== "custom" && !Object.values(week).some((x) => x.fitness > 0)) setWeek(recommendedWeek(+about.age, about.level, tennisDays)); setMode("custom"); }}>
               <b>I have less time</b>
