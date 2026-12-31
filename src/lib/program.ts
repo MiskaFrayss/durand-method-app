@@ -135,3 +135,19 @@ export function swapFor(e: Ex, v: AthleteData, exclude: Set<string>): Ex | null 
   return all.find((x) => x.id !== e.id && !ban.has(x.id) && !exclude.has(x.id) && x.q1 === e.q1 && x.area === e.area && x.eq === e.eq)
     || all.find((x) => x.id !== e.id && !ban.has(x.id) && !exclude.has(x.id) && x.q1 === e.q1 && x.area === e.area) || null;
 }
+
+/** Past workouts where the player ticked at least half the exercises but forgot "Mark session done": count them as done,
+    so the program moves on instead of repeating the same session (Phil, Dec 31). Returns the dates to close. */
+export function forgottenSessions(a: Athlete): { date: string; type: string; code: string; seq: number }[] {
+  if (!hasProgram(a) || !programReady(a)) return [];
+  const S = (a.data?.sessions || {}) as Record<string, SessionLog>, t = today();
+  const open = Object.keys(S).filter((d) => d < t && !S[d].done && (S[d].doneEx || []).length > 0).sort();
+  if (!open.length) return [];
+  const v = engineView(a), out: { date: string; type: string; code: string; seq: number }[] = [];
+  for (const d of open) {
+    const s = sessionFor(v, d); if (!s || s.rest) continue;
+    const total = s.warm.length + s.main.length + s.cool.length;
+    if ((S[d].doneEx || []).length >= Math.max(1, Math.ceil(total / 2))) out.push({ date: d, type: s.name, code: s.code, seq: s.seq });
+  }
+  return out;
+}

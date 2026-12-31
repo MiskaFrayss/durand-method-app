@@ -44,7 +44,12 @@ export default function Program() {
   const s = sessions[sel], log = logs[sel] || {};
   const doneEx = new Set(log.doneEx || []);
   const upd = (fn: (l: SessionLog) => void) => { if (!readOnly) save((x) => { const S = { ...(x[logKey] || {}) }; const l = { ...(S[sel] || {}) }; fn(l); S[sel] = l; x[logKey] = S; }); };
-  const tick = (id: string) => upd((l) => { const L = new Set(l.doneEx || []); if (L.has(id)) L.delete(id); else L.add(id); l.doneEx = [...L]; });
+  // Ticking the last exercise marks the session done by itself (people forget the button).
+  const tick = (id: string) => upd((l) => {
+    const L = new Set(l.doneEx || []); if (L.has(id)) L.delete(id); else L.add(id); l.doneEx = [...L];
+    const all = s ? [...s.warm, ...s.main, ...s.cool].map((x) => x.id) : [];
+    if (s && !s.rest && !l.done && all.length && all.every((x) => L.has(x))) { l.done = true; l.doneAt = new Date().toISOString(); l.type = s.name; l.code = s.code; l.seq = s.seq; }
+  });
   const finish = () => upd((l) => { if (l.done) { l.done = false; delete l.doneAt; return; } l.done = true; l.doneAt = new Date().toISOString(); l.type = s!.name; l.code = s!.code; l.seq = s!.seq; });
   const dislike = (id: string) => { if (!readOnly && confirm("Swap this exercise for another one that works the same thing? We won't give you this one again.")) save((x) => { x.dislikedEx = [...new Set([...(x.dislikedEx || []), id])]; }); setOpen(null); };
   // Equipment today: start from today's change if any, else the usual set-up (everything if full gym).

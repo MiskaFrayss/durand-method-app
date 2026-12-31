@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { forgottenSessions, loadCatalog } from "@/lib/program";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
@@ -55,6 +56,20 @@ export default function PlayerLayout({ children }: { children: ReactNode }) {
       await updateAthlete(cur.id, { data: d }); setSaving("saved"); setTimeout(() => setSaving((s) => (s === "saved" ? "" : s)), 1500);
     } catch { setSaving("error"); }
   }, [readOnly]);
+
+  // Close workouts the player mostly did but forgot to mark done (see forgottenSessions).
+  const closedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!a || readOnly || closedFor.current === a.id) return;
+    closedFor.current = a.id;
+    loadCatalog().then(() => {
+      const cur = latest.current; if (!cur) return;
+      const todo = forgottenSessions(cur); if (!todo.length) return;
+      save((d) => { const S = { ...(d.sessions || {}) };
+        for (const x of todo) S[x.date] = { ...S[x.date], done: true, auto: true, doneAt: new Date().toISOString(), type: x.type, code: x.code, seq: x.seq };
+        d.sessions = S; });
+    }).catch(() => {});
+  }, [a, readOnly, save]);
 
   const setMembership = useCallback((x: Pick<Athlete, "plan" | "status" | "membership">) => {
     const cur = latest.current; if (!cur) return;

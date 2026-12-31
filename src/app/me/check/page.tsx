@@ -37,10 +37,10 @@ export default function MorningCheck() {
     );
   }
 
-  // Sliders left untouched count as the middle spot (Phil, Dec 31): only mood and the yes/no questions must be answered.
+  // Untouched sliders: sleep and energy = middle spot, soreness = none (Phil, Dec 31): only mood and the yes/no questions must be answered.
   const missing = f.mood == null || f.pain == null || f.ill == null;
   async function submit() {
-    const g = { ...f, sleepQ: f.sleepQ ?? 50, fatigue: f.fatigue ?? 50, sore: f.sore ?? 50 };
+    const g = { ...f, sleepQ: f.sleepQ ?? 50, fatigue: f.fatigue ?? 50, sore: f.sore ?? 0 };
     setF(g);
     await save((x) => { x.checkins = { ...x.checkins, [t]: { ...g, at: new Date().toISOString() } }; });
     setDone(true);
@@ -62,7 +62,7 @@ export default function MorningCheck() {
         <div><span className="plabel">Energy</span><Slide label="Energy" value={f.fatigue} onChange={(v) => set({ fatigue: v })} lo="Full of energy" hi="Empty" /></div>
         <div><span className="plabel">Mood</span><div className="pchips moods">{MOODS.map(([e, l], i) => (
           <button key={l} type="button" className="pchip mood" aria-pressed={f.mood === i} aria-label={l} onClick={() => set({ mood: i })}>{e}</button>))}</div></div>
-        <div><span className="plabel">Muscle soreness</span><Slide label="Soreness" value={f.sore} onChange={(v) => set({ sore: v })} lo="None" hi="Very sore" /></div>
+        <div><span className="plabel">Muscle soreness</span><Slide label="Soreness" value={f.sore ?? 0} onChange={(v) => set({ sore: v })} lo="None" hi="Very sore" /></div>
         {f.sore != null && f.sore >= 15 && (
           <div><span className="plabel">Where are you sore?</span><div className="pchips">{ZONES.map((z) => (
             <button key={z} type="button" className="pchip" aria-pressed={(f.soreAreas || []).includes(z)} onClick={() => tog("soreAreas", z)}>{z}</button>))}</div></div>
