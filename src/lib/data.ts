@@ -115,6 +115,12 @@ export async function setTempPassword(athleteId: string, password: string) {
   need(await supabase.rpc("admin_temp_password", { p_athlete: athleteId, p_password: password }));
 }
 
+/** Admin only: deletes the player's file, notes, test login and login account (supabase remove_player). */
+export async function removePlayer(athleteId: string) {
+  if (!supabase) { const i = demoAthletes.findIndex((x) => x.id === athleteId); if (i >= 0) demoAthletes.splice(i, 1); return; }
+  need(await supabase.rpc("remove_player", { p_athlete: athleteId }));
+}
+
 /* ---------- notes ---------- */
 export async function listNotes(athleteId: string): Promise<Note[]> {
   if (!supabase) return clone(demoNotes.filter((n) => n.athlete_id === athleteId));

@@ -1,10 +1,10 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { useCoach } from "@/components/coachContext";
-import { getAthlete, updateAthlete, listNotes, addNote, testLogin, sendPasswordReset, setTempPassword, type TestLogin } from "@/lib/data";
+import { getAthlete, updateAthlete, listNotes, addNote, testLogin, sendPasswordReset, setTempPassword, removePlayer, type TestLogin } from "@/lib/data";
 import {
   PLANS, planLabel, fullName, initials, athleteAlerts, lastActivity, ago, daysBetween, today,
   type Athlete, type Note, type Plan,
@@ -80,6 +80,7 @@ export default function PlayerPage() {
           {saving && <span className="muted" style={{ fontSize: 13, alignSelf: "center" }}>{saving}</span>}
           <Link className="btn btn-ghost btn-sm" href={`/me?as=${a.id}`}>Open player view</Link>
           {a.email && <a className="btn btn-ghost btn-sm" href={`mailto:${a.email}`}>Email</a>}
+          {isAdmin && <RemoveButton a={a} />}
         </div>
       </div>
 
@@ -415,5 +416,19 @@ function LoginCard({ a }: { a: Athlete }) {
         </>
       )}
     </div>
+  );
+}
+
+/* Admin: remove a player (file, notes and login). Typed confirmation, since it can't be undone. */
+function RemoveButton({ a }: { a: Athlete }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const name = [a.first_name, a.last_name].filter(Boolean).join(" ") || a.email || "this player";
+  return (
+    <button className="btn btn-ghost btn-sm" style={{ color: "#c0392b" }} disabled={busy} onClick={async () => {
+      if (window.prompt(`Remove ${name}? This deletes their profile, results, sessions and login, and can't be undone. Type REMOVE to confirm.`) !== "REMOVE") return;
+      setBusy(true);
+      try { await removePlayer(a.id); router.push("/coach/players"); } catch (e) { alert(e instanceof Error ? e.message : "Couldn't remove"); setBusy(false); }
+    }}>Remove player</button>
   );
 }
