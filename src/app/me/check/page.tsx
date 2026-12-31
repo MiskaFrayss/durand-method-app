@@ -10,7 +10,7 @@ type Check = { sleepQ?: number; fatigue?: number; mood?: number; sore?: number; 
 function Slide({ value, onChange, lo, hi, label }: { value?: number; onChange: (v: number) => void; lo: string; hi: string; label: string }) {
   return (
     <div className="gslide">
-      <input type="range" min={0} max={100} value={value ?? 50} className={value == null ? "unset" : ""} aria-label={`${label}: ${lo} to ${hi}`}
+      <input type="range" min={0} max={100} value={value ?? 50} aria-label={`${label}: ${lo} to ${hi}`}
         onChange={(e) => onChange(+e.target.value)} onClick={(e) => onChange(+(e.target as HTMLInputElement).value)} />
       <div className="gends"><span>{lo}</span><span>{hi}</span></div>
     </div>
