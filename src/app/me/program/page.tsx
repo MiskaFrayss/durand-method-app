@@ -6,7 +6,8 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { usePlayer, EQUIPMENT } from "@/components/playerContext";
 import { loadFor } from "@/lib/loads";
-import { addDays, dow, engineView, exById, hasProgram, mediaUrl, programReady, sessionFor, customSessionFor, today, useCatalog, type DayGear, type Item, type SessionLog } from "@/lib/program";
+import ProgramCalendar from "@/components/ProgramCalendar";
+import { addDays, dow, engineView, sessionOn, programStart, plannedCode, exById, hasProgram, mediaUrl, programReady, sessionFor, customSessionFor, today, useCatalog, type DayGear, type Item, type SessionLog } from "@/lib/program";
 
 export default function Program() {
   const { a, save, href, readOnly } = usePlayer();
@@ -17,6 +18,7 @@ export default function Program() {
   const [open, setOpen] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [gearOpen, setGearOpen] = useState(false);
+  const [cal, setCal] = useState(false);
   const [draft, setDraft] = useState<string[]>([]);
   const sp = useSearchParams();
   const [tab, setTab] = useState<"main" | "rehab">(sp.get("tab") === "rehab" ? "rehab" : "main");
@@ -41,7 +43,9 @@ export default function Program() {
   }
   if (!ready || !v) return <p className="pmuted">Loading your program…</p>;
 
-  const s = sessions[sel], log = logs[sel] || {};
+  const log = logs[sel] || {};
+  const s = sel in sessions ? sessions[sel] : sel < t && !log.done && !log.doneEx?.length && !rehab ? null : sessionOn(v, sel, rehab);
+  const missedDay = sel < t && !log.done && !log.doneEx?.length;
   const doneEx = new Set(log.doneEx || []);
   const upd = (fn: (l: SessionLog) => void) => { if (!readOnly) save((x) => { const S = { ...(x[logKey] || {}) }; const l = { ...(S[sel] || {}) }; fn(l); S[sel] = l; x[logKey] = S; }); };
   // Ticking the last exercise marks the session done by itself (people forget the button).
@@ -116,12 +120,17 @@ export default function Program() {
           <ul>{(custom.rules || []).map((r) => <li key={r}>{r}</li>)}</ul>
         </details>
       )}
+      <div className="calbtn"><button type="button" className="btn btn-ghostd btn-sm" onClick={() => { setCal(!cal); if (cal && !days.includes(sel)) setSel(t); setOpen(null); }}>{cal ? "← Back to this week" : "📅 Calendar"}</button></div>
+      {cal ? <ProgramCalendar v={v} logs={logs} rehab={rehab} start={programStart(a, rehab)} sel={sel} onPick={(d) => { setSel(d); setOpen(null); }} /> : (
       <div className="daystrip2">
         {days.map((d) => { const x = sessions[d]; return (
           <button key={d} type="button" aria-current={d === sel} onClick={() => { setSel(d); setOpen(null); }}>
             <span>{dow(d)}</span><b>{+d.slice(8)}</b><i className={x && !x.rest ? `t${x.code}` : ""}>{x ? (x.rest ? "Rest" : x.name.split(" ")[0]) : "Off"}</i>{logs[d]?.done && <em>✓</em>}
           </button>); })}
-      </div>
+      </div>)}
+      {cal && sel < t && (
+        <p className="phelp" style={{ margin: "0 0 8px" }}>{dow(sel)} {+sel.slice(8)}/{+sel.slice(5, 7)}: {log.done ? `done ✓${log.auto ? " (counted for you: most exercises were ticked)" : ""}${log.rpe != null ? ` · effort ${Math.round(log.rpe / 10)}/10` : ""}` : log.doneEx?.length ? `${log.doneEx.length} exercises ticked, not finished` : "nothing logged this day"}</p>
+      )}
       {s ? (
         <div className="pcard">
           <h2 style={{ marginBottom: 4 }}>{s.name} {!s.rest && <small className="pmuted">· about {s.min} min</small>}</h2>
@@ -164,7 +173,8 @@ export default function Program() {
             </div>
           ) : sel > t ? <p className="phelp" style={{ marginTop: 12 }}>Preview: this session can still change with your morning checks, soreness and effort ratings.</p> : null)}
         </div>
-      ) : <div className="pcard"><h3>No fitness on {dow(sel)}</h3><p className="phelp">Rest from fitness, or tennis only. Change your days in My info → Edit my set-up.</p></div>}
+      ) : missedDay && !!plannedCode(v, sel, rehab) && sel >= programStart(a, rehab) ? <div className="pcard"><h3>Missed session</h3><p className="phelp">Nothing was ticked on {dow(sel)}. No worries: your program simply picks up with the next session.</p></div>
+      : <div className="pcard"><h3>No fitness on {dow(sel)}</h3><p className="phelp">Rest from fitness, or tennis only. Change your days in My info → Edit my set-up.</p></div>}
     </>
   );
 }

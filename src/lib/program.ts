@@ -13,7 +13,7 @@ export interface Session {
   date: string; seq: number; type: string; code: string; name: string; notes: string[]; warm: Item[]; main: Item[]; cool: Item[]; min: number; lv: number;
   rest?: boolean; intervals?: { name: string; rx: string; cue: string; where: string }; extraBlock?: { name: string; rx: string; cue: string };
 }
-export interface SessionLog { done?: boolean; doneAt?: string; type?: string; code?: string; seq?: number; rpe?: number; doneEx?: string[]; ratedAt?: string }
+export interface SessionLog { done?: boolean; doneAt?: string; type?: string; code?: string; seq?: number; rpe?: number; doneEx?: string[]; ratedAt?: string; auto?: boolean }
 
 let cat: Ex[] | null = null, loading: Promise<Ex[]> | null = null;
 export function loadCatalog(): Promise<Ex[]> {
@@ -153,4 +153,26 @@ export function forgottenSessions(a: Athlete): { date: string; type: string; cod
     if ((S[d].doneEx || []).length >= Math.max(1, Math.ceil(total / 2))) out.push({ date: d, type: s.name, code: s.code, seq: s.seq });
   }
   return out;
+}
+
+/** Session of any day, past included (calendar). The engine plans from today on, so a past day not marked done
+    is rebuilt as if it had been the next one done. */
+export function sessionOn(v: AthleteData, d: string, rehab: boolean): Session | null {
+  if (rehab) return customSessionFor(v, d);
+  const S = (v.sessions || {}) as Record<string, SessionLog>;
+  if (d >= today() || S[d]?.done) return sessionFor(v, d);
+  const doneBefore = Object.keys(S).filter((k) => k < d && S[k].done).length;
+  return sessionFor({ ...v, sessions: { ...S, [d]: { ...S[d], done: true, seq: doneBefore } } }, d);
+}
+/** Planned session type on a weekday for the calendar ("S" strength, "P" power/speed, "M" mobility), or null. */
+export function plannedCode(v: AthleteData, d: string, rehab: boolean): string | null {
+  if (rehab) { const s = customSessionFor(v, d); return s ? s.code : null; }
+  return (E.weekPlan(v) as Record<string, string>)[E.dow(d)] || null;
+}
+/** First day the program counts from (for "missed" days in the calendar). */
+export function programStart(a: Athlete, rehab: boolean): string {
+  if (rehab) return String((a.data?.customProgram as { start?: string } | undefined)?.start || today());
+  const b = a.data?.baseline || {}, S = Object.keys(a.data?.sessions || {}).sort();
+  const c = [b.approvedAt, b.submittedAt && new Date(new Date(b.submittedAt).getTime() + 40 * 36e5).toISOString(), S[0]].filter(Boolean).map((x) => String(x).slice(0, 10)).sort();
+  return c[0] || today();
 }
