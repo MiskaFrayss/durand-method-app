@@ -145,7 +145,10 @@ export function forgottenSessions(a: Athlete): { date: string; type: string; cod
   if (!open.length) return [];
   const v = engineView(a), out: { date: string; type: string; code: string; seq: number }[] = [];
   for (const d of open) {
-    const s = sessionFor(v, d); if (!s || s.rest) continue;
+    // The engine only plans today onward: rebuild that day's session as it was, by treating it as the next one done.
+    const doneBefore = Object.keys(v.sessions).filter((k) => k < d && v.sessions[k].done).length;
+    const w = { ...v, sessions: { ...v.sessions, [d]: { ...v.sessions[d], done: true, seq: doneBefore } } };
+    const s = sessionFor(w, d); if (!s || s.rest) continue;
     const total = s.warm.length + s.main.length + s.cool.length;
     if ((S[d].doneEx || []).length >= Math.max(1, Math.ceil(total / 2))) out.push({ date: d, type: s.name, code: s.code, seq: s.seq });
   }
