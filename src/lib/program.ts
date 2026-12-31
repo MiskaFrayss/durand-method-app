@@ -58,9 +58,19 @@ export function engineView(a: Athlete): AthleteData {
     const out = [...(cp.avoid || []), ...(re ? (cat || []).filter((e) => re.test(e.n)).map((e) => e.id) : [])];
     d.coach = { ...(d.coach || {}), ban: [...new Set([...(d.coach?.ban || []), ...out])] };
   }
+  // Build-up for players new to regular fitness (set-up "Before joining"), counted from the program's first day.
+  const lvl = rampLevel(d.onboarding.before);
+  if (lvl != null && lvl < 3) d.ramp = { level: lvl, start: programStart(a, false) };
   E.soreFromChecks(d);
   return d;
 }
+/** 0 = none or almost none, 1 = about once a week (or more but under 3 months), 2 = 2–3 a week, 3 = 4+ a week for 3+ months (full plan). */
+export function rampLevel(b?: { freq?: string; since?: string } | null): number | null {
+  if (!b?.freq) return null;
+  const short = b.since === "Less than 3 months";
+  return b.freq === "None or almost none" ? 0 : b.freq === "1 a week" ? 1 : b.freq === "2–3 a week" ? (short ? 1 : 2) : short ? 2 : 3;
+}
+export const rampStage = (v: AthleteData, d: string): { week: number; total: number; n: number; lv: number; vol: number } | null => E.rampStage(v, d);
 
 export const hasProgram = (a: Athlete) => a.plan !== "baseline" && a.status === "active";
 /** Released once Sébastien approves the results, or automatically 40 h after they were sent (V1 rule). */
@@ -169,7 +179,7 @@ export function sessionOn(v: AthleteData, d: string, rehab: boolean): Session | 
 /** Planned session type on a weekday for the calendar ("S" strength, "P" power/speed, "M" mobility), or null. */
 export function plannedCode(v: AthleteData, d: string, rehab: boolean): string | null {
   if (rehab) { const s = customSessionFor(v, d); return s ? s.code : null; }
-  return (E.weekPlan(v) as Record<string, string>)[E.dow(d)] || null;
+  return (E.weekPlan(v, d) as Record<string, string>)[E.dow(d)] || null;
 }
 /** First day the program counts from (for "missed" days in the calendar). */
 export function programStart(a: Athlete, rehab: boolean): string {

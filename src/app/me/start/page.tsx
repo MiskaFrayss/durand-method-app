@@ -1,6 +1,7 @@
 "use client";
 import { injuriesOf, syncSetup } from "@/lib/injuries";
 import { buildWeek, competitive, recommended, recommendedWeek, type Week } from "@/lib/schedule";
+import { rampLevel } from "@/lib/program";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { usePlayer, WEEK, SURFACES, EQUIPMENT, ZONES, normGear } from "@/components/playerContext";
@@ -31,6 +32,13 @@ export default function Setup() {
   const [tennisDays, setTennisDays] = useState<string[]>(WEEK.filter((w) => ob.week ? ob.week[w]?.tennis && ob.week[w].tennis !== "None" : false));
   const rec = recommended(+about.age, about.level);
   const weekOut = (): Week => mode === "recommended" ? recommendedWeek(+about.age, about.level, tennisDays, ob.week) : buildWeek(Object.fromEntries(WEEK.map((w) => [w, week[w]?.fitness || 0])), tennisDays, ob.week);
+  // How much fitness before joining (Phil, Dec 31): new players build up instead of starting at the full plan.
+  const [before, setBefore] = useState<{ freq: string; since: string; kinds: string[] }>(ob.before || { freq: "", since: "", kinds: [] });
+  const lvl = rampLevel(before);
+  const startN = lvl === 0 || lvl === 1 ? 2 : lvl === 2 ? 3 : 99;
+  const rampText = lvl == null || lvl === 3 ? "" : startN < rec.sessions
+    ? ` You start with ${startN} a week and build up over ${lvl === 0 ? 8 : lvl === 1 ? 6 : 2} weeks, so your body gets used to it.`
+    : " Lighter loads for the first weeks, so your body gets used to it.";
   const [equip, setEquip] = useState<string[]>(normGear(ob.equipment || []));
   const [where, setWhere] = useState<string>(ob.where || "");
   const [inj, setInj] = useState<{ status: string; parts: string[]; note: string }>(ob.injuryNow || { status: "", parts: [], note: "" });
@@ -40,6 +48,8 @@ export default function Setup() {
   function check(): string {
     if (step === 0) { if (!about.firstName.trim()) return "Add your first name."; if (!about.age || +about.age < 6 || +about.age > 90) return "Add your age."; if (!about.gender) return "Pick one."; }
     if (step === 1 && total !== 100) return `Your courts add up to ${total}%. Make them add up to 100%.`;
+    if (step === 2 && !before.freq) return "Tell us how much fitness you did before joining.";
+    if (step === 2 && before.freq !== "None or almost none" && !before.since) return "Tell us for how long.";
     if (step === 2 && mode === "custom" && !Object.values(week).some((x) => x.fitness > 0)) return "Pick at least one day for fitness.";
     if (step === 3 && !where) return "Pick where you'll train.";
     if (step === 4 && !inj.status) return "Tell us how your body feels.";
@@ -54,7 +64,7 @@ export default function Setup() {
         x.contact = { ...x.contact, firstName: about.firstName.trim(), lastName: about.lastName.trim() };
         x.profile = { ...x.profile, age: +about.age || x.profile?.age, gender: about.gender, hand: about.hand, level: about.level };
         if (step >= 4) x.injuries = syncSetup(injuriesOf(x), inj, Array.isArray(x.injuries) ? x.onboarding?.injuryNow : null);
-        x.onboarding = { ...x.onboarding, surfaces: surf, tournaments: tours.filter((t) => t.date), ...(step >= 2 ? { week: weekOut(), weekMode: mode } : {}), equipment: equip, where, injuryNow: inj, step: step + 1 };
+        x.onboarding = { ...x.onboarding, surfaces: surf, tournaments: tours.filter((t) => t.date), ...(step >= 2 ? { week: weekOut(), weekMode: mode, before } : {}), equipment: equip, where, injuryNow: inj, step: step + 1 };
       });
       setStep(step + 1); window.scrollTo(0, 0); return;
     }
@@ -63,7 +73,7 @@ export default function Setup() {
       x.profile = { ...x.profile, age: +about.age, gender: about.gender, hand: about.hand, level: about.level };
       x.injuries = syncSetup(injuriesOf(x), inj, Array.isArray(x.injuries) ? x.onboarding?.injuryNow : null);
       x.onboarding = { ...x.onboarding, done: true, completedAt: x.onboarding?.completedAt || new Date().toISOString().slice(0, 10),
-        surfaces: surf, tournaments: tours.filter((t) => t.date), week: weekOut(), weekMode: mode, equipment: equip, where, injuryNow: inj };
+        surfaces: surf, tournaments: tours.filter((t) => t.date), week: weekOut(), weekMode: mode, before, equipment: equip, where, injuryNow: inj };
     });
     router.push(href("/me"));
   }
@@ -127,11 +137,21 @@ export default function Setup() {
 
       {step === 2 && (
         <>
+          <div className="pcard pform" style={{ marginBottom: 12 }}>
+            <span className="plabel">Before joining, how much fitness did you do?</span>
+            <div className="pchips">{["None or almost none", "1 a week", "2–3 a week", "4 or more a week"].map((x) => chip(before.freq === x, x, () => setBefore({ ...before, freq: x, ...(x === "None or almost none" ? { since: "", kinds: [] } : {}) })))}</div>
+            {before.freq && before.freq !== "None or almost none" && <>
+              <span className="plabel" style={{ marginTop: 10 }}>For how long?</span>
+              <div className="pchips">{["Less than 3 months", "3–12 months", "More than a year"].map((x) => chip(before.since === x, x, () => setBefore({ ...before, since: x })))}</div>
+              <span className="plabel" style={{ marginTop: 10 }}>What kind? <span className="phelp">Tick all that apply</span></span>
+              <div className="pchips">{["Strength", "Speed", "Cardio", "Mobility"].map((x) => chip(before.kinds.includes(x), x, () => setBefore({ ...before, kinds: before.kinds.includes(x) ? before.kinds.filter((y) => y !== x) : [...before.kinds, x] })))}</div>
+            </>}
+          </div>
           <div className="pcard pform">
             <span className="plabel">How much time for fitness?</span>
             <button type="button" className="weekopt" aria-pressed={mode === "recommended"} onClick={() => setMode("recommended")}>
               <b>What Sébastien recommends <em>Best</em></b>
-              <span>For you: {rec.sessions} sessions a week, about {rec.min} min ({rec.days.join(", ")}){+about.age >= 35 ? ", plus mobility and core on the other days" : +about.age >= 12 && competitive(about.level) ? ", plus mobility and core every day" : ""}.</span>
+              <span>For you: {rec.sessions} sessions a week, about {rec.min} min ({rec.days.join(", ")}){+about.age >= 35 ? ", plus mobility and core on the other days" : +about.age >= 12 && competitive(about.level) ? ", plus mobility and core every day" : ""}.{rampText}</span>
             </button>
             <button type="button" className="weekopt" aria-pressed={mode === "custom"} onClick={() => { if (mode !== "custom" && !Object.values(week).some((x) => x.fitness > 0)) setWeek(recommendedWeek(+about.age, about.level, tennisDays)); setMode("custom"); }}>
               <b>I have less time</b>

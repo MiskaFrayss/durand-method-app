@@ -319,13 +319,26 @@ const TYPES={
   P:{name:"Speed and power",fit:["Speed","Power","Conditioning"],warm:["Mobility","Match-day warm-up"],cool:false,intervals:true},
   M:{name:"Mobility and balance",fit:["Mobility","Recovery"],warm:[],cool:true},
   K:{name:"Tournament maintenance",fit:["Mobility","Strength","Recovery"],warm:["Mobility"],cool:true}};
-function weekPlan(a){
+function weekPlan(a,date){
   const ob=a.onboarding||{}, wk=ob.week||{};
   let days=WEEK.filter(d=>wk[d]&&wk[d].fitness);
   if(!days.length){const n=parseInt((a.goals||{}).fitnessDaysAvailable)||3; days=["Mon","Wed","Fri","Tue","Thu","Sat"].slice(0,Math.min(n,6));}
+  days=WEEK.filter(d=>days.includes(d));
+  /* Build-up (Phil, Dec 31): new to regular fitness: fewer sessions at first, spread over the recommended days. */
+  const rs=date&&ob.weekMode!=="custom"?rampStage(a,date):null;
+  if(rs&&rs.n<days.length){const L=days.length; days=[...new Set([...Array(rs.n)].map((_,i)=>days[Math.min(L-1,Math.round(i*L/rs.n))]))];}
   const order=["S","P","M","S","P","M"]; const map={};
-  days=WEEK.filter(d=>days.includes(d)); days.forEach((d,i)=>map[d]=order[i]);
+  days.forEach((d,i)=>map[d]=order[i]);
   return map;
+}
+/* Build-up stages by how much fitness the player did before joining (set-up "Before joining"). [weeks, sessions a week (capped by the
+   recommendation), load level (-2 = about half), fewer sets]. Draft for Sébastien (his rules: progressive start, validate before loading). */
+const RAMP={0:[[2,2,-2,1],[2,3,-1,1],[2,3,-1,0],[2,4,0,0]],1:[[2,2,-1,1],[2,3,-1,0],[2,4,0,0]],2:[[2,3,-1,0]],3:[]};
+function rampStage(a,date){
+  const r=a.ramp; if(!r||!r.start||date<r.start)return null;
+  const st=RAMP[r.level]||[], total=st.reduce((x,y)=>x+y[0],0), wk=Math.floor(daysBetween(r.start,date)/7);
+  let acc=0; for(const [w,n,lv,vol] of st){ if(wk<acc+w)return {week:wk+1,total,n,lv,vol}; acc+=w; }
+  return null;
 }
 function intervalBlock(a,c,taper){
   const fast=c.pace>=2.5, slow=c.pace<1.5, good=levelCap(a)>=3;
@@ -344,8 +357,8 @@ function seqFor(a,date){
   const S=a.sessions||{}, done=Object.keys(S).filter(d=>S[d].done).sort();
   if(S[date]&&S[date].done)return S[date].seq!=null?S[date].seq:done.indexOf(date);
   if(date<today())return null;
-  const plan=weekPlan(a), rel=releaseDay(a), d1=!done.length&&rel; let k=done.length, d=today();
-  while(d<=date){ if((plan[dow(d)]||(d1&&d===rel))&&!(S[d]&&S[d].done)){ if(d===date)return k; k++; } d=addDays(d,1); }
+  const rel=releaseDay(a), d1=!done.length&&rel; let k=done.length, d=today();
+  while(d<=date){ if((weekPlan(a,d)[dow(d)]||(d1&&d===rel))&&!(S[d]&&S[d].done)){ if(d===date)return k; k++; } d=addDays(d,1); }
   return null;
 }
 const ROT=["S","P","M"];
@@ -452,6 +465,11 @@ function sessionFor(a,date){
   if(type==="P"&&!focus&&ci&&lvlOf(ci.sore)==="Heavy"&&(ci.soreAreas||[]).some(z=>LEGS.includes(z))){type="S";focus="upper";notes.push("Legs still very sore: no speed today. Upper body and core instead, plus an easy 15–20 min bike if you can. Speed comes back next time.");}
   const rb=restartBlock(a,date);
   if(rb){forceLv=-2;volCut=Math.max(volCut,1);notes.push("Welcome back! Week "+rb.week+" of 3 of your restart, at about half your previous load. After these 3 weeks, re-test to see where you are.");}
+  const rs=!rb?rampStage(a,date):null;
+  if(rs&&(rs.lv<0||rs.vol)){forceLv=forceLv!=null?Math.min(forceLv,rs.lv):rs.lv;volCut=Math.max(volCut,rs.vol);notes.push("Building up: week "+rs.week+" of "+rs.total+". We start gently so your body gets used to it, then add sessions and load. 💪");}
+  /* Never done this kind of work before: a lighter start for that quality, first 4 weeks. */
+  const kinds=((a.onboarding||{}).before||{}).kinds, kq=type==="S"?"Strength":type==="P"?"Speed":null;
+  if(a.ramp&&kinds&&kinds.length&&kq&&!kinds.includes(kq)&&date>=a.ramp.start&&daysBetween(a.ramp.start,date)<28){forceLv=Math.min(forceLv!=null?forceLv:0,-1);if(!rs)notes.push("New to "+kq.toLowerCase()+" work: a lighter start for the first weeks.");}
   const cw=cycleWeek(a,date);
   if(!rb&&!live&&!(t&&gap<=7)){
     if(cw&&cw.easy){volCut=Math.max(volCut,2);taper=Math.max(taper,1);notes.push(cw.offish?"Easy week, lighter than usual: you've earned it. Keep moving (bike, swim, other sports) and take plenty of days off.":"Easy week (3 weeks of training, then 1 easier): less volume, more variety, recovery first. Full training again next week.");}
@@ -570,4 +588,4 @@ const FEAT_PLAN={1:"Rally",2:"Match Play",3:"Tour"};
 const tierOf=a=>(a&&a.plan&&a.plan.picked&&PLAN_RANK[a.plan.picked]!=null)?a.plan.picked:"baseline";
 const canA=(a,f)=>PLAN_RANK[tierOf(a)]>=(FEAT[f]||0);
 const exById=id=>EX.find(e=>e.id===id)||{id,n:"Exercise",c1:"",c2:""};
-export { sessionFor, weekPlan, TYPES, soreFromChecks, exById, today, addDays, dow, daysBetween, WEEK, summary, ZONES, readiness, canA, conditions, paceWord, bounceWord };
+export { sessionFor, weekPlan, rampStage, TYPES, soreFromChecks, exById, today, addDays, dow, daysBetween, WEEK, summary, ZONES, readiness, canA, conditions, paceWord, bounceWord };

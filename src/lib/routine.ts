@@ -3,7 +3,7 @@
    - Young competitive players (12–34, competitive level): every day; on workout days a short "Daily core" block is added to the session.
    - Only on Sébastien's recommended week (not for players who chose "I have less time").
    Exercises rotate day to day from pools that match each slot of his sheets, filtered by equipment, injuries and today's soreness. */
-import { exById, getCat, type Item, type Session } from "./program";
+import { exById, getCat, rampStage, type Item, type Session } from "./program";
 import { competitive } from "./schedule";
 import { zoneOf } from "./injuries";
 import type { AthleteData } from "./athlete";
@@ -87,10 +87,10 @@ function mobility(ok: (id: string) => boolean, seed: number, used: Set<string>, 
   return MOB.slice(0, n).map((p, k) => pick(p, ok, seed + k, used)).filter(Boolean)
     .map((id) => item(id!, 1, "10 slow, wide reps", undefined, ["Breathe out as you go deeper."]));
 }
-function circuit(c: (typeof CIRCUITS)[number], ok: (id: string) => boolean, seed: number, used: Set<string>): Item[] {
+function circuit(c: (typeof CIRCUITS)[number], ok: (id: string) => boolean, seed: number, used: Set<string>, rounds = 3): Item[] {
   const out: Item[] = [];
-  c.list.forEach(([p, dose], k) => { const id = pick(p, ok, seed + k, used); if (id) out.push(item(id, 3, DOSE[id] || dose, c.rest)); });
-  if (out.length) out[out.length - 1].extra = [`End of the round: rest ${c.end}, then go again (3 rounds).`];
+  c.list.forEach(([p, dose], k) => { const id = pick(p, ok, seed + k, used); if (id) out.push(item(id, rounds, DOSE[id] || dose, c.rest)); });
+  if (out.length) out[out.length - 1].extra = [`End of the round: rest ${c.end}, then go again (${rounds} rounds).`];
   return out;
 }
 
@@ -102,7 +102,8 @@ export function routineFor(v: AthleteData, d: string): Session | null {
   const ok = filter(v, d), n = dayNo(d), used = new Set<string>();
   const pair = [[0, 1], [1, 2], [0, 2]][n % 3];
   const warm = mobility(ok, n, used);
-  const main = pair.flatMap((c) => circuit(CIRCUITS[c], ok, n, used));
+  const rs = rampStage(v, d), rounds = rs && rs.lv < 0 ? 2 : 3; // building up: 2 rounds
+  const main = pair.flatMap((c) => circuit(CIRCUITS[c], ok, n, used, rounds));
   const cool = n % 2 === 0 ? STR.map((p, k) => pick(p, ok, n + k, used)).filter(Boolean).map((id) => item(id!, 1, "45 s hold", 15, ["Breathe out calmly. 15 s to switch."], true)) : [];
   if (!warm.length && !main.length) return null;
   const min = Math.round(warm.length * 1.2 + pair.length * 8 + cool.length * 1.5);
@@ -116,5 +117,6 @@ export function routineFor(v: AthleteData, d: string): Session | null {
 export function dailyCore(v: AthleteData, d: string, s: Session | null): Item[] {
   if (routineMode(v) !== "young" || !s || s.rest || s.code === "R" || !getCat().length) return [];
   const ok = filter(v, d), n = dayNo(d), used = new Set<string>([...s.warm, ...s.main, ...s.cool].map((x) => x.id));
-  return circuit(CIRCUITS[n % 3], ok, n, used);
+  const rs = rampStage(v, d);
+  return circuit(CIRCUITS[n % 3], ok, n, used, rs && rs.lv < 0 ? 2 : 3);
 }

@@ -133,6 +133,7 @@ function ProfileTab({ a, isAdmin, save }: { a: Athlete; isAdmin: boolean; save: 
           <dt>Level</dt><dd>{d.profile?.level ?? "–"}</dd>
           <dt>Plays</dt><dd>{d.profile?.hand ?? "–"}</dd>
           {d.growth?.stage && <><dt>Growth</dt><dd>{d.growth.stage}{d.growth.heightTracking?.nextMeasureDue ? ` · next height check ${d.growth.heightTracking.nextMeasureDue}` : ""}</dd></>}
+          <dt>Before joining</dt><dd>{ob.before?.freq ? `${ob.before.freq}${ob.before.since ? ` · ${ob.before.since.toLowerCase()}` : ""}${ob.before.kinds?.length ? ` · ${ob.before.kinds.join(", ").toLowerCase()}` : ""}` : "–"}</dd>
           <dt>Set-up</dt><dd>{ob.done ? `Done ${ob.completedAt ? "on " + ob.completedAt : ""}` : <span className="pill orange">Not finished</span>}</dd>
           <dt>Joined</dt><dd>{(d.createdAt || a.created_at || "").slice(0, 10)}</dd>
         </dl>
