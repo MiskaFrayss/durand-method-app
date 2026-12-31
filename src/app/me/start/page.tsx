@@ -26,8 +26,8 @@ export default function Setup() {
   const [tours, setTours] = useState<Tour[]>(ob.tournaments || []);
   const [week, setWeek] = useState<Record<string, { fitness: number; tennis: string }>>(
     ob.week || Object.fromEntries(WEEK.map((w) => [w, { fitness: ["Mon", "Wed", "Fri"].includes(w) ? 45 : 0, tennis: "Normal" }])));
-  // Default: Sébastien's recommendation for their age and level. Existing players who set their own days keep them.
-  const [mode, setMode] = useState<"recommended" | "custom">(ob.weekMode || (ob.week ? "custom" : "recommended"));
+  // Always starts on Sébastien's recommendation; only players who chose "I have less time" before see their own days (Phil, Dec 31).
+  const [mode, setMode] = useState<"recommended" | "custom">(ob.weekMode === "custom" ? "custom" : "recommended");
   const [tennisDays, setTennisDays] = useState<string[]>(WEEK.filter((w) => ob.week ? ob.week[w]?.tennis && ob.week[w].tennis !== "None" : false));
   const rec = recommended(+about.age, about.level);
   const weekOut = (): Week => mode === "recommended" ? recommendedWeek(+about.age, about.level, tennisDays, ob.week) : buildWeek(Object.fromEntries(WEEK.map((w) => [w, week[w]?.fitness || 0])), tennisDays, ob.week);
