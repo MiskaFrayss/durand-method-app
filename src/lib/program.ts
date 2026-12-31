@@ -176,3 +176,33 @@ export function programStart(a: Athlete, rehab: boolean): string {
   const c = [b.approvedAt, b.submittedAt && new Date(new Date(b.submittedAt).getTime() + 40 * 36e5).toISOString(), S[0]].filter(Boolean).map((x) => String(x).slice(0, 10)).sort();
   return c[0] || today();
 }
+
+/** What a save changed in the player's next session, in plain words (Phil, Dec 31: any feedback that changes the workout is
+    explained in a pop-up). Compares the next not-done session in the coming week, before and after. */
+export function planChanges(before: Athlete, after: Athlete): { title: string; lines: string[] } | null {
+  if (!cat || !hasProgram(after) || !programReady(after)) return null;
+  const v0 = engineView(before), v1 = engineView(after), t = today();
+  const L1 = (after.data?.sessions || {}) as Record<string, SessionLog>;
+  for (let k = 0; k < 8; k++) {
+    const d = addDays(t, k); if (L1[d]?.done) continue;
+    const s0 = sessionFor(v0, d), s1 = sessionFor(v1, d);
+    const on0 = !!s0 && !s0.rest, on1 = !!s1 && !s1.rest;
+    if (!on0 && !on1) continue;
+    const when = k === 0 ? "today" : k === 1 ? "tomorrow" : `on ${dow(d)}`;
+    const lines: string[] = [];
+    if (on0 !== on1 || s0!.name !== s1!.name) lines.push(`Your session ${when} changes from ${on0 ? s0!.name.toLowerCase() : "rest"} to ${on1 ? s1!.name.toLowerCase() : "rest"}.`);
+    else {
+      const ids = (s: Session) => [...s.warm, ...s.main, ...s.cool].map((x) => x.id);
+      const a0 = ids(s0!), a1 = ids(s1!), out = a0.filter((x) => !a1.includes(x)), inn = a1.filter((x) => !a0.includes(x));
+      const n = Math.max(out.length, inn.length);
+      if (n) lines.push(`${n} exercise${n > 1 ? "s" : ""} changed in your session ${when}.`);
+      if (s1!.lv < s0!.lv) lines.push(`Your session ${when} is a bit lighter than planned.`);
+      else if (s1!.lv > s0!.lv) lines.push(`Your session ${when} is a bit harder: you're absorbing the work well.`);
+      if (Math.abs(s1!.min - s0!.min) >= 10) lines.push(`It now takes about ${s1!.min} min instead of ${s0!.min}.`);
+    }
+    if (s1) for (const n of s1.notes) if (!(s0?.notes || []).includes(n) && !/^Built for/.test(n)) lines.push(n);
+    if (!lines.length) return null;
+    return { title: k === 0 ? "Today's session changed" : `Your next session changed`, lines };
+  }
+  return null;
+}

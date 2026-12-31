@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { forgottenSessions, loadCatalog } from "@/lib/program";
+import { forgottenSessions, loadCatalog, planChanges } from "@/lib/program";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
@@ -25,6 +25,9 @@ export default function PlayerLayout({ children }: { children: ReactNode }) {
   const [asId, setAsId] = useState<string | null>(null);
   const [saving, setSaving] = useState<PlayerData["saving"]>("");
   const latest = useRef<Athlete | null>(null);
+  const [change, setChange] = useState<{ title: string; lines: string[] } | null>(null);
+  const pathRef = useRef(path);
+  useEffect(() => { pathRef.current = path; }, [path]);
   const staff = profile?.role === "admin" || profile?.role === "coach";
 
   useEffect(() => {
@@ -40,7 +43,7 @@ export default function PlayerLayout({ children }: { children: ReactNode }) {
   /* Staff may try things out on TEST players only, never on a real player's file. */
   const readOnly = preview && !a?.is_test;
 
-  const save = useCallback(async (fn: (d: AthleteData) => void) => {
+  const save = useCallback(async (fn: (d: AthleteData) => void, opts?: { quiet?: boolean }) => {
     const cur = latest.current;
     if (!cur || readOnly) return;
     const d = JSON.parse(JSON.stringify(cur.data || {}));
@@ -48,6 +51,9 @@ export default function PlayerLayout({ children }: { children: ReactNode }) {
     d.updatedAt = new Date().toISOString();
     const next = { ...cur, data: d };
     latest.current = next; setA(next);
+    // Anything the player tells us that changes their next session gets explained right away.
+    // Not while entering tests or the set-up: values change one by one there.
+    if (!opts?.quiet && !/^\/me\/(tests|start)/.test(pathRef.current || "")) { try { const c = planChanges(cur, next); if (c) setChange(c); } catch { /* never block a save */ } }
     setSaving("saving");
     try {
       // The personal program is edited outside the player's screen: keep the newest one, never write back an old copy from an open page.
@@ -67,7 +73,7 @@ export default function PlayerLayout({ children }: { children: ReactNode }) {
       const todo = forgottenSessions(cur); if (!todo.length) return;
       save((d) => { const S = { ...(d.sessions || {}) };
         for (const x of todo) S[x.date] = { ...S[x.date], done: true, auto: true, doneAt: new Date().toISOString(), type: x.type, code: x.code, seq: x.seq };
-        d.sessions = S; });
+        d.sessions = S; }, { quiet: true });
     }).catch(() => {});
   }, [a, readOnly, save]);
 
@@ -118,6 +124,18 @@ export default function PlayerLayout({ children }: { children: ReactNode }) {
               </Link>
             ))}
           </nav>
+        )}
+        {change && (
+          <div className="dmwrap" role="dialog" aria-modal="true" onClick={() => setChange(null)}>
+            <div className="dmbox" onClick={(e) => e.stopPropagation()}>
+              <h3 style={{ marginBottom: 8 }}>{change.title}</h3>
+              <ul style={{ margin: "0 0 14px 18px", display: "grid", gap: 6 }}>{change.lines.map((l) => <li key={l}>{l}</li>)}</ul>
+              <div className="pnav">
+                {path !== "/me/program" && <Link className="btn btn-ghostd" href={href("/me/program")} onClick={() => setChange(null)}>See my session</Link>}
+                <button type="button" className="btn btn-ball" onClick={() => setChange(null)}>Got it</button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </PlayerCtx.Provider>

@@ -5,7 +5,8 @@ import type { Athlete, AthleteData } from "@/lib/athlete";
 export interface PlayerData {
   a: Athlete;
   /** Change part of the athlete file and save it. */
-  save: (fn: (d: AthleteData) => void) => Promise<void>;
+  /** quiet: don't show the "your session changed" pop-up (the screen explains it itself). */
+  save: (fn: (d: AthleteData) => void, opts?: { quiet?: boolean }) => Promise<void>;
   saving: "" | "saving" | "saved" | "error";
   /** Staff looking at a player's screens. */
   preview: boolean;

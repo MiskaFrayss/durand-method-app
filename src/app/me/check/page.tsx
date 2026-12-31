@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { usePlayer, can, ZONES, MOODS, dowOf } from "@/components/playerContext";
 import { today } from "@/lib/athlete";
-import { addDays, engineView, hasProgram, programReady, sessionFor, useCatalog } from "@/lib/program";
+import { addDays, planChanges, useCatalog } from "@/lib/program";
 
 type Check = { sleepQ?: number; fatigue?: number; mood?: number; sore?: number; soreAreas?: string[]; pain?: boolean;
   painAreas?: string[]; painLv?: number; painFlags?: string[]; ill?: boolean; fever?: boolean; note?: string; at?: string };
@@ -45,9 +45,14 @@ export default function MorningCheck() {
   async function submit() {
     const g = { ...f, sleepQ: f.sleepQ ?? 50, fatigue: f.fatigue ?? 50, sore: f.sore ?? 0 };
     setF(g);
-    await save((x) => { x.checkins = { ...x.checkins, [t]: { ...g, at: new Date().toISOString() } }; });
+    const before = a, after = { ...a, data: { ...a.data, checkins: { ...C, [t]: { ...g } } } };
+    await save((x) => { x.checkins = { ...x.checkins, [t]: { ...g, at: new Date().toISOString() } }; }, { quiet: true });
     setDone(true);
-    if (!g.pain && !g.ill) setPop(soreImpact(g));
+    // One pop-up: what changed in the session (any answer: sleep, energy, pain, sick…), plus what soreness means for the area.
+    let ch: { title: string; lines: string[] } | null = null;
+    try { ch = ready ? planChanges(before, after) : null; } catch { ch = null; }
+    const so = !g.pain && !g.ill ? soreImpact(g) : null;
+    if (ch || so) setPop({ title: ch?.title || so!.title, lines: [...(ch?.lines || []), ...(so?.lines || []).filter((l) => !(ch && /^No change/.test(l)))] });
   }
   /* What today's soreness changes (Phil, Dec 31). Words only, no numbers: Sébastien wants sliders without numbers. */
   function soreImpact(g: Check): { title: string; lines: string[] } | null {
@@ -55,19 +60,12 @@ export default function MorningCheck() {
     const areas = (g.soreAreas || []).map((z) => z.toLowerCase()), where = areas.length ? areas.join(", ").replace(/, ([^,]*)$/, " and $1") : "";
     if (v < 55) return { title: "Light soreness", lines: ["No change: today's session stays as planned.", "A good warm-up helps it ease."] };
     const very = v >= 80, lines: string[] = [];
-    if (ready && hasProgram(a) && programReady(a)) {
-      const strip = { ...a, data: { ...a.data, checkins: { ...C } } }; delete strip.data.checkins[t];
-      const withIt = { ...a, data: { ...a.data, checkins: { ...C, [t]: { ...g } } } };
-      const s0 = sessionFor(engineView(strip), t), s1 = sessionFor(engineView(withIt), t);
-      if (s0 && s1 && !s0.rest && s0.name !== s1.name) lines.push(`Today's ${s0.name.toLowerCase()} session becomes ${s1.name.toLowerCase()}${where ? `, because of your ${where} soreness` : ""}.`);
-      else if (s1 && !s1.rest && where) lines.push(`Today's ${s1.name.toLowerCase()} session stays, without ${where} work.`);
-    }
     if (where) {
       lines.push(`Your ${where} ${areas.length > 1 || /s$/.test(where) ? "are" : "is"} left alone today.`);
       const S = (a.data?.sessions || {}) as Record<string, { done?: boolean }>;
       if ([1, 2].some((n) => S[addDays(t, -n)]?.done)) lines.push(`Next time, ${where} work is ${very ? "about 50%" : "30 to 40%"} lighter, then we build back up.`);
     } else lines.push("Tap where you're sore and save again, so we can leave that area alone.");
-    return { title: very ? "Very sore" : "Quite sore", lines };
+    return { title: very ? "Very sore: what changes" : "Quite sore: what changes", lines };
   }
   const yn = (k: "pain" | "ill" | "fever", v: boolean | undefined) => (
     <div className="pchips">
@@ -124,7 +122,7 @@ export default function MorningCheck() {
       {pop && (
         <div className="dmwrap" role="dialog" aria-modal="true" onClick={() => setPop(null)}>
           <div className="dmbox" onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ marginBottom: 8 }}>{pop.title}: what changes today</h3>
+            <h3 style={{ marginBottom: 8 }}>{pop.title}</h3>
             <ul style={{ margin: "0 0 14px 18px", display: "grid", gap: 6 }}>{pop.lines.map((l) => <li key={l}>{l}</li>)}</ul>
             <button type="button" className="btn btn-ball" style={{ width: "100%" }} onClick={() => setPop(null)}>Got it</button>
           </div>

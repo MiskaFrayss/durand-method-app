@@ -47,7 +47,7 @@ export default function Program() {
   const s = sel in sessions ? sessions[sel] : sel < t && !log.done && !log.doneEx?.length && !rehab ? null : sessionOn(v, sel, rehab);
   const missedDay = sel < t && !log.done && !log.doneEx?.length;
   const doneEx = new Set(log.doneEx || []);
-  const upd = (fn: (l: SessionLog) => void) => { if (!readOnly) save((x) => { const S = { ...(x[logKey] || {}) }; const l = { ...(S[sel] || {}) }; fn(l); S[sel] = l; x[logKey] = S; }); };
+  const upd = (fn: (l: SessionLog) => void) => { if (!readOnly) save((x) => { const S = { ...(x[logKey] || {}) }; const l = { ...(S[sel] || {}) }; fn(l); S[sel] = l; x[logKey] = S; }, { quiet: true }); };
   // Ticking the last exercise marks the session done by itself (people forget the button).
   const tick = (id: string) => upd((l) => {
     const L = new Set(l.doneEx || []); if (L.has(id)) L.delete(id); else L.add(id); l.doneEx = [...L];
