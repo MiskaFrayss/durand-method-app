@@ -29,7 +29,6 @@ export default function CommunityPage() {
   const shown = useMemo(() => (rows || []).filter((p) => filt === "all" || (filt === "age" ? ageGroup(p.age) === meAge : p.gender === meG)), [rows, filt, meAge, meG]);
 
   const boards = useMemo<Board[]>(() => {
-    const month = (p: CommunityRow) => (p.stats?.monthKey === t.slice(0, 7) ? p.stats?.month || 0 : 0);
     const sort = (L: { p: CommunityRow; v: number }[], low = false) => L.filter((x) => x.v > 0).sort((x, y) => (low ? x.v - y.v : y.v - x.v));
     // Category scores /100 from the results report (adjusted for age and sex), same as the player's own results.
     const rep = new Map(shown.map((p) => {
@@ -39,7 +38,6 @@ export default function CommunityPage() {
     const cat = (p: CommunityRow, id: string) => rep.get(p.id)?.cats.find((c) => c.id === id)?.score || 0;
     return [
       { id: "streak", title: "🔥 Days in a row", unit: "days", rows: sort(shown.map((p) => ({ p, v: liveStreak(p.stats, t) }))) },
-      { id: "month", title: "📅 Sessions this month", unit: "sessions", rows: sort(shown.map((p) => ({ p, v: month(p) }))) },
       { id: "overall", title: "⭐ Overall score", unit: "/100", rows: sort(shown.map((p) => ({ p, v: rep.get(p.id)?.overall || 0 }))) },
       ...CATS.map((c) => ({ id: c.id, title: `${ICON[c.id] || "•"} ${c.name}`, unit: "/100", rows: sort(shown.map((p) => ({ p, v: cat(p, c.id) }))) })),
     ];

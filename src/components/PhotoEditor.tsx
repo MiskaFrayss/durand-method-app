@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 const V = 260; // viewport size, px
 export type Crop = { z: number; x: number; y: number };
 
-export default function PhotoEditor({ src, crop, onSave, onCancel }: { src: string; crop?: Crop; onSave: (out: Blob, crop: Crop) => void; onCancel: () => void }) {
+export default function PhotoEditor({ src, crop, onSave, onCancel }: { src: string; crop?: Crop; onSave: (out: Blob, crop: Crop, thumb: Blob) => void; onCancel: () => void }) {
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [c, setC] = useState<Crop>(crop || { z: 1, x: 0, y: 0 });
   const pts = useRef(new Map<number, { x: number; y: number }>()), pinch = useRef<{ d: number; z: number } | null>(null);
@@ -27,12 +27,18 @@ export default function PhotoEditor({ src, crop, onSave, onCancel }: { src: stri
     } else { setC((k) => clamp({ ...k, x: k.x + nx - p.x, y: k.y + ny - p.y })); pts.current.set(e.pointerId, { x: nx, y: ny }); }
   };
   const up = (e: React.PointerEvent) => { pts.current.delete(e.pointerId); if (pts.current.size < 2) pinch.current = null; };
-  const save = () => {
+  // Two sizes: 1080 px for the big view (sharp on any phone), 256 px for lists.
+  const render = (S: number, q: number) => new Promise<Blob | null>((res) => {
+    const f = S / V, cv = document.createElement("canvas"); cv.width = S; cv.height = S;
+    const ctx = cv.getContext("2d")!; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+    ctx.fillStyle = "#1c2a44"; ctx.fillRect(0, 0, S, S);
+    ctx.translate(S / 2 + c.x * f, S / 2 + c.y * f); ctx.scale(s0 * c.z * f, s0 * c.z * f); ctx.drawImage(img!, -img!.width / 2, -img!.height / 2);
+    cv.toBlob(res, "image/jpeg", q);
+  });
+  const save = async () => {
     if (!img) return;
-    const S = 512, f = S / V, cv = document.createElement("canvas"); cv.width = S; cv.height = S;
-    const ctx = cv.getContext("2d")!; ctx.fillStyle = "#1c2a44"; ctx.fillRect(0, 0, S, S);
-    ctx.translate(S / 2 + c.x * f, S / 2 + c.y * f); ctx.scale(s0 * c.z * f, s0 * c.z * f); ctx.drawImage(img, -img.width / 2, -img.height / 2);
-    cv.toBlob((b) => { if (b) onSave(b, c); }, "image/jpeg", 0.9);
+    const [big, thumb] = await Promise.all([render(1080, 0.92), render(256, 0.88)]);
+    if (big && thumb) onSave(big, c, thumb);
   };
 
   return (
@@ -55,15 +61,15 @@ export default function PhotoEditor({ src, crop, onSave, onCancel }: { src: stri
   );
 }
 
-/** Phone photo → JPEG, longest side 1600 px (kept so the picture can be re-adjusted later in good quality). */
+/** Phone photo → JPEG, longest side 2400 px (kept so the picture can be re-adjusted later in good quality). */
 export function loadOriginal(file: File): Promise<Blob> {
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file), img = new Image();
     img.onload = () => {
-      const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      const k = Math.min(1, 2400 / Math.max(img.width, img.height)), c = document.createElement("canvas");
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
       c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-      c.toBlob((b) => (b ? res(b) : rej(new Error("Couldn't read that picture."))), "image/jpeg", 0.88);
+      c.toBlob((b) => (b ? res(b) : rej(new Error("Couldn't read that picture."))), "image/jpeg", 0.92);
     };
     img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("Couldn't read that picture.")); };
     img.src = url;

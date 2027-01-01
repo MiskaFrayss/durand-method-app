@@ -13,15 +13,15 @@ export default function MyInfo() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [edit, setEdit] = useState<{ src: string; crop?: Crop; blob?: Blob; orig?: string } | null>(null);
   const [busy, setBusy] = useState(false), [moreAv, setMoreAv] = useState(false);
-  type Photo = { kind: "photo"; src: string; orig?: string; crop?: Crop; at?: string };
+  type Photo = { kind: "photo"; src: string; full?: string; orig?: string; crop?: Crop; at?: string };
   const photos: Photo[] = (a.data?.photos || []) as Photo[];
   const adjust = () => { const av = a.data?.avatar; if (av?.kind === "photo") setEdit({ src: av.orig || av.src, orig: av.orig || av.src, crop: av.orig ? av.crop : undefined }); };
   // New or re-framed photo: upload (original once, then the framed 512 px picture), use it, and keep it in "My photos" (last 12).
-  async function savePhoto(out: Blob, crop: Crop) {
+  async function savePhoto(out: Blob, crop: Crop, thumb: Blob) {
     const e = edit; setEdit(null); if (!e) return; setBusy(true);
     try {
-      const orig = e.blob ? await uploadAvatar(e.blob) : e.orig, src = await uploadAvatar(out);
-      const p: Photo = { kind: "photo", src, orig, crop, at: new Date().toISOString() };
+      const [orig, full, src] = await Promise.all([e.blob ? uploadAvatar(e.blob) : Promise.resolve(e.orig), uploadAvatar(out), uploadAvatar(thumb)]);
+      const p: Photo = { kind: "photo", src, full, orig, crop, at: new Date().toISOString() };
       save((x) => { x.avatar = p; x.photos = [p, ...((x.photos || []) as Photo[]).filter((y) => y.orig !== orig)].slice(0, 12); }, { quiet: true });
     } catch (er) { alert(String((er as Error).message)); } finally { setBusy(false); if (e.blob) URL.revokeObjectURL(e.src); }
   }
