@@ -100,21 +100,21 @@ export default function MyInfo() {
           </div>
         </div>
         {edit && <PhotoEditor src={edit.src} crop={edit.crop} onCancel={() => setEdit(null)} onSave={savePhoto} />}
-        {photos.length > 0 && <>
-          <p className="phelp" style={{ margin: "0 0 6px" }}>My photos</p>
-          <div className="avgrid" style={{ marginBottom: 12 }}>
-            {photos.map((p) => (
-              <button key={p.src} type="button" aria-label="Use this photo" aria-pressed={d.avatar?.kind === "photo" && d.avatar.src === p.src} disabled={readOnly}
-                onClick={() => save((x) => { x.avatar = { ...p }; }, { quiet: true })}><Avatar avatar={p} name="" size={34} /></button>))}
-          </div>
-        </>}
-        <p className="phelp" style={{ margin: "0 0 6px" }}>Avatars</p>
-        <div className="avgrid">
-          {AVATARS.slice(0, moreAv ? AVATARS.length : 16).map((x) => (
-            <button key={x.v} type="button" aria-label={`Avatar ${x.v}`} aria-pressed={d.avatar?.kind === "emoji" && d.avatar.v === x.v} disabled={readOnly}
-              onClick={() => save((y) => { y.avatar = { kind: "emoji", v: x.v, bg: x.bg }; }, { quiet: true })}><Avatar avatar={{ kind: "emoji", ...x }} name="" size={34} /></button>))}
-        </div>
-        <button type="button" className="plink" style={{ marginTop: 8 }} onClick={() => setMoreAv(!moreAv)}>{moreAv ? "Fewer avatars" : `More avatars (${AVATARS.length})`}</button>
+        {/* Photos and avatars in one grid, 2 rows; the ⋯ bubble shows everything (Phil, Jan 1). */}
+        {(() => {
+          const items = [
+            ...photos.map((p) => ({ key: p.src, av: p as NonNullable<typeof d.avatar>, on: d.avatar?.kind === "photo" && d.avatar.src === p.src, label: "Use this photo" })),
+            ...AVATARS.map((x) => ({ key: x.v, av: { kind: "emoji" as const, ...x }, on: d.avatar?.kind === "emoji" && d.avatar.v === x.v, label: `Avatar ${x.v}` })),
+          ];
+          const COLS = 7, shown = moreAv ? items : items.slice(0, COLS * 2 - 1);
+          return (
+            <div className="avgrid">
+              {shown.map((it) => (
+                <button key={it.key} type="button" aria-label={it.label} aria-pressed={it.on} disabled={readOnly}
+                  onClick={() => save((x) => { x.avatar = { ...it.av }; }, { quiet: true })}><Avatar avatar={it.av} name="" size={36} /></button>))}
+              <button type="button" className="avmore" aria-label={moreAv ? "Show fewer" : "Show all pictures and avatars"} onClick={() => setMoreAv(!moreAv)}>{moreAv ? "−" : "⋯"}</button>
+            </div>);
+        })()}
       </div>
       <div className="pcard">
         <h3>Community</h3>
