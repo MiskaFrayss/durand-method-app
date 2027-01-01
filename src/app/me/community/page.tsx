@@ -3,24 +3,15 @@
    streak, sessions, overall test score (adjusted for age and sex), and each measured test with 🥇🥈🥉 for the top 3. */
 import { useEffect, useMemo, useState } from "react";
 import { usePlayer } from "@/components/playerContext";
+import Avatar from "@/components/Avatar";
 import { loadCommunity, type CommunityRow } from "@/lib/data";
-import { ALL_TESTS, type TestDef } from "@/lib/tests";
-import { buildReport } from "@/lib/report";
+import { buildReport, CATS } from "@/lib/report";
 import { liveStreak } from "@/lib/streak";
 import { today } from "@/lib/program";
 
 const MEDAL = ["🥇", "🥈", "🥉"];
 const ageGroup = (age?: string | null) => { const n = +(age || 0); return !n ? "" : n < 12 ? "Under 12" : n < 18 ? "12–17" : n < 35 ? "18–34" : n < 50 ? "35–49" : "50+"; };
-const RANKED = ALL_TESTS.filter((t) => t.type !== "score");
-
-/** A player's value for a test: the better side for two-sided tests. */
-function valueOf(t: TestDef, r?: CommunityRow["results"], sk?: CommunityRow["skipped"]): number | null {
-  if (!r || sk?.[t.id]) return null;
-  const x = r[t.id]; if (!x) return null;
-  const vals = (t.sides ? [x.R, x.L] : [x.x]).map((v) => (v == null || String(v) === "" ? NaN : +v)).filter((v) => !isNaN(v) && v > 0);
-  if (!vals.length) return null;
-  return t.lowBest ? Math.min(...vals) : Math.max(...vals);
-}
+const ICON: Record<string, string> = { mobility: "🧘", balance: "🦩", power: "💥", lower: "🦵", core: "🧱", upper: "💪", speed: "⚡", cardio: "❤️" };
 
 type Board = { id: string; title: string; unit: string; rows: { p: CommunityRow; v: number }[] };
 
@@ -39,15 +30,17 @@ export default function CommunityPage() {
   const boards = useMemo<Board[]>(() => {
     const month = (p: CommunityRow) => (p.stats?.monthKey === t.slice(0, 7) ? p.stats?.month || 0 : 0);
     const sort = (L: { p: CommunityRow; v: number }[], low = false) => L.filter((x) => x.v > 0).sort((x, y) => (low ? x.v - y.v : y.v - x.v));
-    const overall = (p: CommunityRow) => {
-      if (!p.results) return 0;
-      try { return buildReport({ profile: { age: p.age, gender: p.gender }, growth: p.bio ? { biologicalAge: p.bio } : undefined, baseline: { results: p.results, skipped: p.skipped || {} } }).overall || 0; } catch { return 0; }
-    };
+    // Category scores /100 from the results report (adjusted for age and sex), same as the player's own results.
+    const rep = new Map(shown.map((p) => {
+      if (!p.results) return [p.id, null] as const;
+      try { return [p.id, buildReport({ profile: { age: p.age, gender: p.gender }, growth: p.bio ? { biologicalAge: p.bio } : undefined, baseline: { results: p.results, skipped: p.skipped || {} } })] as const; } catch { return [p.id, null] as const; }
+    }));
+    const cat = (p: CommunityRow, id: string) => rep.get(p.id)?.cats.find((c) => c.id === id)?.score || 0;
     return [
       { id: "streak", title: "🔥 Days in a row", unit: "days", rows: sort(shown.map((p) => ({ p, v: liveStreak(p.stats, t) }))) },
-      { id: "month", title: "💪 Sessions this month", unit: "sessions", rows: sort(shown.map((p) => ({ p, v: month(p) }))) },
-      { id: "overall", title: "⭐ Overall test score", unit: "/100", rows: sort(shown.map((p) => ({ p, v: overall(p) }))) },
-      ...RANKED.map((tt) => ({ id: tt.id, title: tt.name, unit: tt.unit || "", rows: sort(shown.map((p) => ({ p, v: valueOf(tt, p.results, p.skipped) ?? 0 })), !!tt.lowBest) })),
+      { id: "month", title: "📅 Sessions this month", unit: "sessions", rows: sort(shown.map((p) => ({ p, v: month(p) }))) },
+      { id: "overall", title: "⭐ Overall score", unit: "/100", rows: sort(shown.map((p) => ({ p, v: rep.get(p.id)?.overall || 0 }))) },
+      ...CATS.map((c) => ({ id: c.id, title: `${ICON[c.id] || "•"} ${c.name}`, unit: "/100", rows: sort(shown.map((p) => ({ p, v: cat(p, c.id) }))) })),
     ];
   }, [shown, t]);
 
@@ -81,7 +74,7 @@ export default function CommunityPage() {
             const st = liveStreak(p.stats, t), mo = p.stats?.monthKey === t.slice(0, 7) ? p.stats?.month || 0 : 0;
             return (
               <div key={p.id} className={`comrow ${p.me ? "me" : ""}`}>
-                <span className="avatar" aria-hidden="true">{p.name.slice(0, 1)}</span>
+                <Avatar avatar={p.avatar} name={p.name} />
                 <span className="comwho"><b>{p.name}{p.me && <em className="youtag">You</em>}</b><small>{ageGroup(p.age) || "–"}{medals[p.id]?.length ? ` · ${MEDAL.map((m) => [m, medals[p.id].filter((x) => x === m).length] as const).filter(([, n]) => n).map(([m, n]) => `${m}${n > 1 ? "×" + n : ""}`).join(" ")}` : ""}</small></span>
                 <span className="comstat"><b>🔥 {st}</b><small>{mo} this month</small></span>
               </div>);
@@ -90,7 +83,7 @@ export default function CommunityPage() {
         </div>
       ) : (
         <div className="comlist">
-          <p className="phelp" style={{ margin: "0 0 4px" }}>Tap a ranking to see the top 10. Test scores are adjusted for age and sex; single tests show the raw result.</p>
+          <p className="phelp" style={{ margin: "0 0 4px" }}>Tap a ranking to see the top 10. Scores are out of 100, adjusted for age and sex, so everyone competes fairly.</p>
           {boards.map((b) => {
             const mine = b.rows.findIndex((x) => x.p.me), top = b.rows[0];
             return (
@@ -102,7 +95,7 @@ export default function CommunityPage() {
                 {open === b.id && (
                   <ol className="boardlist">
                     {b.rows.slice(0, 10).map((x, i) => (
-                      <li key={x.p.id} className={x.p.me ? "me" : ""}><span className="rk">{MEDAL[i] || `#${i + 1}`}</span><span className="nm">{x.p.name}{x.p.me && <em className="youtag">You</em>}</span><b>{fmt(x.v, b.unit)}</b></li>))}
+                      <li key={x.p.id} className={x.p.me ? "me" : ""}><span className="rk">{MEDAL[i] || `#${i + 1}`}</span><Avatar avatar={x.p.avatar} name={x.p.name} size={28} /><span className="nm">{x.p.name}{x.p.me && <em className="youtag">You</em>}</span><b>{fmt(x.v, b.unit)}</b></li>))}
                     {mine >= 10 && <li className="me"><span className="rk">#{mine + 1}</span><span className="nm">{b.rows[mine].p.name}<em className="youtag">You</em></span><b>{fmt(b.rows[mine].v, b.unit)}</b></li>}
                     {!b.rows.length && <li><span className="nm phelp">Nobody yet. Be the first!</span></li>}
                   </ol>
@@ -111,7 +104,7 @@ export default function CommunityPage() {
           })}
         </div>
       )}
-      <p className="phelp" style={{ marginTop: 14 }}>Others see only your first name, last initial, age group, streak and test results. Hide yourself in My info.</p>
+      <p className="phelp" style={{ marginTop: 14 }}>Others see only your picture, first name, last initial, age group, streak and test scores. Hide yourself in My info.</p>
     </>
   );
 }

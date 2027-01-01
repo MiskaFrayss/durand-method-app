@@ -4,8 +4,7 @@ import InjuryAsk from "@/components/InjuryAsk";
 import Link from "next/link";
 import { usePlayer, can, dowOf } from "@/components/playerContext";
 import { progress } from "@/lib/tests";
-import { today, daysBetween, planLabel, ymd } from "@/lib/athlete";
-import { checkinStreak } from "@/lib/readiness";
+import { today, daysBetween, planLabel } from "@/lib/athlete";
 import { InstallTip } from "@/components/InstallTip";
 import { TodaySession } from "@/components/TodaySession";
 
@@ -88,22 +87,7 @@ export default function Today() {
     );
   }
 
-  /* Consistency: small wins seen every day keep people coming back. */
-  if (can(a, "checkin") && Object.keys(d.checkins || {}).length) {
-    const streak = checkinStreak(d);
-    const days = Array.from({ length: 7 }, (_, i) => { const x = new Date(); x.setDate(x.getDate() - (6 - i)); const k = ymd(x); return { k, on: !!(d.checkins || {})[k], dow: dowOf(k)[0] }; });
-    const n = days.filter((x) => x.on).length;
-    cards.push(
-      <div className="tile" key="streak">
-        <p className="eyebrow">Your week</p>
-        <h3>{streak >= 2 ? `${streak} days in a row 🔥` : n >= 5 ? "Great consistency" : "Every check counts"}</h3>
-        <div className="weekdots" aria-label={`${n} morning checks in the last 7 days`}>
-          {days.map((x) => <span key={x.k} className={x.on ? "on" : ""} title={x.k}><i />{x.dow}</span>)}
-        </div>
-        <p style={{ marginTop: 8 }}>{n} of the last 7 mornings. {n >= 5 ? "Sébastien can fine-tune every session." : "The more you check in, the better your sessions fit how you feel."}</p>
-      </div>,
-    );
-  }
+  /* Days in a row: one card only, StreakCard (Phil, Jan 1). */
 
   if (!can(a, "program")) {
     cards.push(

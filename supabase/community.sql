@@ -13,6 +13,7 @@ as $$
     'name', trim(coalesce(nullif(a.first_name, ''), nullif(a.data->'contact'->>'firstName', ''), 'Player') || ' ' ||
                  coalesce(upper(left(coalesce(nullif(a.last_name, ''), nullif(a.data->'contact'->>'lastName', '')), 1)), '')),
     'me', coalesce(a.user_id = auth.uid() or a.parent_id = auth.uid(), false),
+    'avatar', a.data->'avatar',
     'age', nullif(a.data->'profile'->>'age', ''),
     'gender', a.data->'profile'->>'gender',
     'bio', a.data->'growth'->'biologicalAge',

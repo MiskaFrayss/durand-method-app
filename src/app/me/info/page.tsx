@@ -1,4 +1,5 @@
 "use client";
+import Avatar, { AVATARS, shrinkPhoto } from "@/components/Avatar";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { usePlayer, WEEK } from "@/components/playerContext";
@@ -64,6 +65,25 @@ export default function MyInfo() {
         <h3>Your data</h3>
         <p className="phelp" style={{ marginBottom: 10 }}>Only you, Sébastien and Phil can see it. Download a copy anytime; to delete your account, email us.</p>
         <button className="btn btn-ghostd btn-sm" onClick={download}>Download my data</button>
+      </div>
+      <div className="pcard">
+        <h3>My picture</h3>
+        <div className="avpick">
+          <Avatar avatar={d.avatar} name={a.first_name || "?"} size={64} />
+          <div style={{ display: "grid", gap: 6 }}>
+            <label className="btn btn-ghostd btn-sm" style={{ cursor: readOnly ? "default" : "pointer" }}>
+              📷 Upload a photo
+              <input type="file" accept="image/*" hidden disabled={readOnly} onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; try { const src = await shrinkPhoto(f); save((x) => { x.avatar = { kind: "photo", src }; }, { quiet: true }); } catch (er) { alert(String((er as Error).message)); } }} />
+            </label>
+            {d.avatar && <button type="button" className="plink" disabled={readOnly} onClick={() => save((x) => { delete x.avatar; }, { quiet: true })}>Remove</button>}
+          </div>
+        </div>
+        <p className="phelp" style={{ margin: "0 0 8px" }}>Or pick an avatar:</p>
+        <div className="avgrid">
+          {AVATARS.map((x) => (
+            <button key={x.v} type="button" aria-label={`Avatar ${x.v}`} aria-pressed={d.avatar?.kind === "emoji" && d.avatar.v === x.v} disabled={readOnly}
+              onClick={() => save((y) => { y.avatar = { kind: "emoji", v: x.v, bg: x.bg }; }, { quiet: true })}><Avatar avatar={{ kind: "emoji", ...x }} name="" size={34} /></button>))}
+        </div>
       </div>
       <div className="pcard">
         <h3>Community</h3>

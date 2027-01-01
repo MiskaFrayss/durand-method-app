@@ -191,11 +191,11 @@ export async function removeStaff(email: string): Promise<void> {
 }
 
 /* ---------- Community (supabase community()): other players as "First L.", stats and test results ---------- */
-export interface CommunityRow { id: string; name: string; me: boolean; age: string | null; gender: string | null; bio?: number | null; stats?: { streak?: number; best?: number; month?: number; monthKey?: string; lastActive?: string } | null; results?: Record<string, { x?: number; R?: number; L?: number }> | null; skipped?: Record<string, boolean> | null }
+export interface CommunityRow { id: string; name: string; me: boolean; avatar?: import("@/components/Avatar").AvatarData; age: string | null; gender: string | null; bio?: number | null; stats?: { streak?: number; best?: number; month?: number; monthKey?: string; lastActive?: string } | null; results?: Record<string, { x?: number; R?: number; L?: number }> | null; skipped?: Record<string, boolean> | null }
 export async function loadCommunity(meId?: string): Promise<CommunityRow[]> {
   if (!supabase) return demoAthletes.filter((a) => a.data?.privacy?.community !== false).map((a) => ({
     id: a.id, name: `${a.first_name || "Player"} ${(a.last_name || "").slice(0, 1).toUpperCase()}`.trim(), me: a.id === meId,
-    age: a.data?.profile?.age ?? null, gender: a.data?.profile?.gender ?? null, stats: a.data?.stats ?? null,
+    avatar: a.data?.avatar ?? null, age: a.data?.profile?.age ?? null, gender: a.data?.profile?.gender ?? null, stats: a.data?.stats ?? null,
     results: ["submitted", "approved"].includes(a.data?.baseline?.status) ? a.data?.baseline?.results : null, skipped: a.data?.baseline?.skipped ?? null,
   }));
   return need(await supabase.rpc("community")) as CommunityRow[];

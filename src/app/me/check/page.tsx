@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { usePlayer, can, ZONES, MOODS, dowOf } from "@/components/playerContext";
 import { today } from "@/lib/athlete";
@@ -20,7 +21,10 @@ function Slide({ value, onChange, lo, hi, label }: { value?: number; onChange: (
 }
 
 export default function MorningCheck() {
-  const { a, save, readOnly } = usePlayer();
+  const { a, save, readOnly, href } = usePlayer();
+  const router = useRouter();
+  // After saving, back to Today (Phil, Jan 1). If something changed, the pop-up shows first and "Got it" goes back.
+  const home = () => router.push(href("/me"));
   const t = today();
   const C = (a.data?.checkins || {}) as Record<string, Check>;
   const saved = C[t];
@@ -60,7 +64,9 @@ export default function MorningCheck() {
     let ch: { title: string; lines: string[] } | null = null;
     try { ch = ready ? planChanges(before, after) : null; } catch { ch = null; }
     const so = !g.pain && !g.ill ? soreImpact(g) : null;
-    if (ch || so || injLines.length) setPop({ title: ch?.title || so?.title || "Thanks for the update", lines: [...injLines, ...(ch?.lines || []), ...(so?.lines || []).filter((l) => !(ch && /^No change/.test(l)))] });
+    const warn = g.ill ? "Rest today: recovery only. Sébastien has been told." : g.pain ? ((g.painFlags || []).length || (g.painLv ?? 0) >= 40 ? "Please see a doctor or physio soon. We keep load off that area, and Sébastien gets back to you within 12 hours." : "Noted. We keep load off that area. Sébastien gets back to you within 12 hours.") : null;
+    if (ch || so || injLines.length || warn) setPop({ title: ch?.title || so?.title || "Thanks for the update", lines: [...(warn ? [warn] : []), ...injLines, ...(ch?.lines || []), ...(so?.lines || []).filter((l) => !(ch && /^No change/.test(l)))] });
+    else home();
   }
   /* What today's soreness changes (Phil, Dec 31). Words only, no numbers: Sébastien wants sliders without numbers. */
   function soreImpact(g: Check): { title: string; lines: string[] } | null {
@@ -132,11 +138,11 @@ export default function MorningCheck() {
         )}
       </div>
       {pop && (
-        <div className="dmwrap" role="dialog" aria-modal="true" onClick={() => setPop(null)}>
+        <div className="dmwrap" role="dialog" aria-modal="true" onClick={() => { setPop(null); home(); }}>
           <div className="dmbox" onClick={(e) => e.stopPropagation()}>
             <h3 style={{ marginBottom: 8 }}>{pop.title}</h3>
             <ul style={{ margin: "0 0 14px 18px", display: "grid", gap: 6 }}>{pop.lines.map((l) => <li key={l}>{l}</li>)}</ul>
-            <button type="button" className="btn btn-ball" style={{ width: "100%" }} onClick={() => setPop(null)}>Got it</button>
+            <button type="button" className="btn btn-ball" style={{ width: "100%" }} onClick={() => { setPop(null); home(); }}>Got it</button>
           </div>
         </div>
       )}
