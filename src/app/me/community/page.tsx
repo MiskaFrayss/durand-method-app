@@ -31,7 +31,7 @@ export default function CommunityPage() {
   const [tab, setTab] = useState<"players" | "rankings">("players");
   const [filt, setFilt] = useState<"all" | "age" | "gender">("all");
   const [open, setOpen] = useState<string | null>("streak");
-  useEffect(() => { loadCommunity(a.id).then(setRows).catch((e) => setErr(String(e?.message || e))); }, []);
+  useEffect(() => { loadCommunity(a.id).then(setRows).catch((e) => setErr(String(e?.message || e))); }, [a.id]);
 
   const t = today(), meAge = ageGroup(String(a.data?.profile?.age || "")), meG = a.data?.profile?.gender;
   const shown = useMemo(() => (rows || []).filter((p) => filt === "all" || (filt === "age" ? ageGroup(p.age) === meAge : p.gender === meG)), [rows, filt, meAge, meG]);
