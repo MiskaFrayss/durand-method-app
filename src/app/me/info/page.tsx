@@ -28,11 +28,18 @@ export default function MyInfo() {
         <div className="prow"><span>Age</span><span>{d.profile?.age ?? "–"}</span></div>
         <div className="prow"><span>Level</span><span>{d.profile?.level || "–"}</span></div>
       </div>
-      {(d.baseline?.status === "submitted" || d.baseline?.status === "approved") && (
+      {/* Tests live here now (no bottom tab, Phil Dec 31): results once sent, otherwise the way back into the tests. */}
+      {d.baseline?.status === "submitted" || d.baseline?.status === "approved" ? (
         <div className="pcard">
           <h3>My test results</h3>
           <p className="phelp" style={{ margin: "4px 0 10px" }}>Scores by quality, compared with players your age{d.baseline?.coachNote ? ", and Sébastien's note" : ""}.</p>
           <Link className="btn btn-ghostd btn-sm" href={href("/me/tests")}>See my results</Link>
+        </div>
+      ) : (
+        <div className="pcard">
+          <h3>My tests</h3>
+          <p className="phelp" style={{ margin: "4px 0 10px" }}>Your fitness tests: Sébastien builds your program from them.</p>
+          <Link className="btn btn-ball btn-sm" href={href("/me/tests")}>Go to my tests</Link>
         </div>
       )}
       <div className="pcard">

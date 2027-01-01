@@ -12,7 +12,6 @@ import { fullName, type Athlete, type AthleteData } from "@/lib/athlete";
 const TABS = [
   { path: "/me", label: "Today", icon: "◉" },
   { path: "/me/program", label: "Program", icon: "▤" },
-  { path: "/me/tests", label: "Tests", icon: "◈" },
   { path: "/me/check", label: "Check", icon: "♡" },
   { path: "/me/info", label: "My info", icon: "☰" },
 ];
@@ -119,7 +118,7 @@ export default function PlayerLayout({ children }: { children: ReactNode }) {
         {!inSetup && (
           <nav className="ptabs">
             {TABS.map((t) => (
-              <Link key={t.path} href={href(t.path)} aria-current={path === t.path ? "page" : undefined}>
+              <Link key={t.path} href={href(t.path)} aria-current={path === t.path || (t.path === "/me/info" && path?.startsWith("/me/tests")) ? "page" : undefined}>
                 <span aria-hidden="true">{t.icon}</span>{t.label}
               </Link>
             ))}
