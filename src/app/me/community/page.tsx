@@ -22,6 +22,7 @@ export default function CommunityPage() {
   const [tab, setTab] = useState<"players" | "rankings">("players");
   const [filt, setFilt] = useState<"all" | "age" | "gender">("all");
   const [open, setOpen] = useState<string | null>("streak");
+  const [view, setView] = useState<CommunityRow | null>(null);
   useEffect(() => { loadCommunity(a.id).then(setRows).catch((e) => setErr(String(e?.message || e))); }, [a.id]);
 
   const t = today(), meAge = ageGroup(String(a.data?.profile?.age || "")), meG = a.data?.profile?.gender;
@@ -46,9 +47,9 @@ export default function CommunityPage() {
 
   // Medals across every test ranking (everyone), for the players list.
   const medals = useMemo(() => {
-    const m: Record<string, string[]> = {};
-    for (const b of boards) if (b.id !== "streak" && b.id !== "month") b.rows.slice(0, 3).forEach((x, i) => { (m[x.p.id] ||= []).push(MEDAL[i]); });
-    return m;
+    const m: Record<string, string[]> = {}, det: Record<string, string[]> = {};
+    for (const b of boards) if (b.id !== "streak" && b.id !== "month") b.rows.slice(0, 3).forEach((x, i) => { (m[x.p.id] ||= []).push(MEDAL[i]); (det[x.p.id] ||= []).push(`${MEDAL[i]} ${b.title.replace(/^\S+\s/, "")}`); });
+    return Object.assign(m, { __det: det }) as Record<string, string[]> & { __det: Record<string, string[]> };
   }, [boards]);
 
   if (err) return <div className="pcard"><h2>Community</h2><p className="phelp">Couldn&apos;t load the community right now. Try again in a moment.</p></div>;
@@ -73,11 +74,11 @@ export default function CommunityPage() {
           {[...shown].sort((x, y) => liveStreak(y.stats, t) - liveStreak(x.stats, t)).map((p) => {
             const st = liveStreak(p.stats, t), mo = p.stats?.monthKey === t.slice(0, 7) ? p.stats?.month || 0 : 0;
             return (
-              <div key={p.id} className={`comrow ${p.me ? "me" : ""}`}>
+              <button type="button" key={p.id} className={`comrow ${p.me ? "me" : ""}`} onClick={() => setView(p)} aria-label={`See ${p.name}'s profile`}>
                 <Avatar avatar={p.avatar} name={p.name} />
                 <span className="comwho"><b>{p.name}{p.me && <em className="youtag">You</em>}</b><small>{ageGroup(p.age) || "–"}{medals[p.id]?.length ? ` · ${MEDAL.map((m) => [m, medals[p.id].filter((x) => x === m).length] as const).filter(([, n]) => n).map(([m, n]) => `${m}${n > 1 ? "×" + n : ""}`).join(" ")}` : ""}</small></span>
                 <span className="comstat"><b>🔥 {st}</b><small>{mo} this month</small></span>
-              </div>);
+              </button>);
           })}
           {!shown.length && <p className="phelp">No one in this group yet.</p>}
         </div>
@@ -95,7 +96,7 @@ export default function CommunityPage() {
                 {open === b.id && (
                   <ol className="boardlist">
                     {b.rows.slice(0, 10).map((x, i) => (
-                      <li key={x.p.id} className={x.p.me ? "me" : ""}><span className="rk">{MEDAL[i] || `#${i + 1}`}</span><Avatar avatar={x.p.avatar} name={x.p.name} size={28} /><span className="nm">{x.p.name}{x.p.me && <em className="youtag">You</em>}</span><b>{fmt(x.v, b.unit)}</b></li>))}
+                      <li key={x.p.id} className={x.p.me ? "me" : ""} onClick={() => setView(x.p)} style={{ cursor: "pointer" }}><span className="rk">{MEDAL[i] || `#${i + 1}`}</span><Avatar avatar={x.p.avatar} name={x.p.name} size={28} /><span className="nm">{x.p.name}{x.p.me && <em className="youtag">You</em>}</span><b>{fmt(x.v, b.unit)}</b></li>))}
                     {mine >= 10 && <li className="me"><span className="rk">#{mine + 1}</span><span className="nm">{b.rows[mine].p.name}<em className="youtag">You</em></span><b>{fmt(b.rows[mine].v, b.unit)}</b></li>}
                     {!b.rows.length && <li><span className="nm phelp">Nobody yet. Be the first!</span></li>}
                   </ol>
@@ -104,6 +105,17 @@ export default function CommunityPage() {
           })}
         </div>
       )}
+      {view && (() => { const st = liveStreak(view.stats, t), mo = view.stats?.monthKey === t.slice(0, 7) ? view.stats?.month || 0 : 0, md = medals.__det[view.id] || []; return (
+        <div className="dmwrap" role="dialog" aria-modal="true" aria-label={view.name} onClick={() => setView(null)}>
+          <div className="dmbox profpop" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="calclose" aria-label="Close" onClick={() => setView(null)}>✕</button>
+            <Avatar avatar={view.avatar} name={view.name} size={200} />
+            <h2 style={{ margin: "12px 0 2px" }}>{view.name}{view.me && <em className="youtag">You</em>}</h2>
+            <p className="phelp" style={{ margin: 0 }}>{ageGroup(view.age) || ""}</p>
+            <div className="profstats"><span><b>🔥 {st}</b><small>days in a row</small></span><span><b>{view.stats?.best || st}</b><small>best streak</small></span><span><b>{mo}</b><small>this month</small></span></div>
+            {md.length > 0 && <p style={{ margin: "10px 0 0" }}>{md.join(" · ")}</p>}
+          </div>
+        </div>); })()}
       <p className="phelp" style={{ marginTop: 14 }}>Others see only your picture, first name, last initial, age group, streak and test scores. Hide yourself in My info.</p>
     </>
   );

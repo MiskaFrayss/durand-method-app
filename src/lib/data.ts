@@ -200,3 +200,14 @@ export async function loadCommunity(meId?: string): Promise<CommunityRow[]> {
   }));
   return need(await supabase.rpc("community")) as CommunityRow[];
 }
+
+/* ---------- Profile photos: Supabase storage "avatars" (public by unguessable URL, own folder only). Demo: kept in memory. ---------- */
+export async function uploadAvatar(blob: Blob): Promise<string> {
+  if (!supabase) return await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.readAsDataURL(blob); });
+  const { data: u } = await supabase.auth.getUser();
+  if (!u.user) throw new Error("Please sign in again.");
+  const path = `${u.user.id}/${crypto.randomUUID()}.jpg`;
+  const { error } = await supabase.storage.from("avatars").upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000", upsert: false });
+  if (error) throw new Error(error.message);
+  return supabase.storage.from("avatars").getPublicUrl(path).data.publicUrl;
+}

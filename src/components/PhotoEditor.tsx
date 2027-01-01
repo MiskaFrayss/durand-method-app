@@ -5,11 +5,11 @@ import { useEffect, useRef, useState } from "react";
 const V = 260; // viewport size, px
 export type Crop = { z: number; x: number; y: number };
 
-export default function PhotoEditor({ src, crop, onSave, onCancel }: { src: string; crop?: Crop; onSave: (out: string, crop: Crop) => void; onCancel: () => void }) {
+export default function PhotoEditor({ src, crop, onSave, onCancel }: { src: string; crop?: Crop; onSave: (out: Blob, crop: Crop) => void; onCancel: () => void }) {
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [c, setC] = useState<Crop>(crop || { z: 1, x: 0, y: 0 });
   const pts = useRef(new Map<number, { x: number; y: number }>()), pinch = useRef<{ d: number; z: number } | null>(null);
-  useEffect(() => { const i = new Image(); i.onload = () => setImg(i); i.src = src; }, [src]);
+  useEffect(() => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => setImg(i); i.src = src; }, [src]);
 
   const s0 = img ? V / Math.min(img.width, img.height) : 1;
   const clamp = (k: Crop): Crop => {
@@ -29,10 +29,10 @@ export default function PhotoEditor({ src, crop, onSave, onCancel }: { src: stri
   const up = (e: React.PointerEvent) => { pts.current.delete(e.pointerId); if (pts.current.size < 2) pinch.current = null; };
   const save = () => {
     if (!img) return;
-    const S = 160, f = S / V, cv = document.createElement("canvas"); cv.width = S; cv.height = S;
+    const S = 512, f = S / V, cv = document.createElement("canvas"); cv.width = S; cv.height = S;
     const ctx = cv.getContext("2d")!; ctx.fillStyle = "#1c2a44"; ctx.fillRect(0, 0, S, S);
     ctx.translate(S / 2 + c.x * f, S / 2 + c.y * f); ctx.scale(s0 * c.z * f, s0 * c.z * f); ctx.drawImage(img, -img.width / 2, -img.height / 2);
-    onSave(cv.toDataURL("image/jpeg", 0.85), c);
+    cv.toBlob((b) => { if (b) onSave(b, c); }, "image/jpeg", 0.9);
   };
 
   return (
@@ -42,7 +42,7 @@ export default function PhotoEditor({ src, crop, onSave, onCancel }: { src: stri
         <p className="phelp" style={{ margin: "0 0 12px" }}>Drag to move, pinch or slide to zoom.</p>
         <div className="cropview" style={{ width: V, height: V }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
           onWheel={(e) => setC((k) => clamp({ ...k, z: k.z * (e.deltaY < 0 ? 1.06 : 0.94) }))}>
-          {img && <img src={src} alt="" draggable={false} style={{ width: img.width * s0 * c.z, height: img.height * s0 * c.z, transform: `translate(-50%, -50%) translate(${c.x}px, ${c.y}px)` }} />}
+          {img && <img src={src} crossOrigin="anonymous" alt="" draggable={false} style={{ width: img.width * s0 * c.z, height: img.height * s0 * c.z, transform: `translate(-50%, -50%) translate(${c.x}px, ${c.y}px)` }} />}
           <span className="cropring" aria-hidden="true" />
         </div>
         <input type="range" min={1} max={4} step={0.01} value={c.z} aria-label="Zoom" onChange={(e) => setC((k) => clamp({ ...k, z: +e.target.value }))} style={{ width: V, margin: "14px 0 6px" }} />
@@ -55,14 +55,15 @@ export default function PhotoEditor({ src, crop, onSave, onCancel }: { src: stri
   );
 }
 
-/** Phone photo → JPEG data URL, longest side 720 px (kept so the picture can be re-adjusted later). */
-export function loadOriginal(file: File): Promise<string> {
+/** Phone photo → JPEG, longest side 1600 px (kept so the picture can be re-adjusted later in good quality). */
+export function loadOriginal(file: File): Promise<Blob> {
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file), img = new Image();
     img.onload = () => {
-      const k = Math.min(1, 720 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas");
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL("image/jpeg", 0.8));
+      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      c.toBlob((b) => (b ? res(b) : rej(new Error("Couldn't read that picture."))), "image/jpeg", 0.88);
     };
     img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("Couldn't read that picture.")); };
     img.src = url;
