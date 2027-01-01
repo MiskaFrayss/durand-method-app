@@ -54,11 +54,13 @@ export function TodaySession() {
         <p className="eyebrow">Today · {dow(t)}</p>
         {s ? <>
           <h3>{s.rest ? s.name : `${s.name} · about ${s.min} min`}</h3>
-          <p>{S[t]?.done ? "Done ✓ Great work." : s.rest ? s.notes[0] : `${s.warm.length + s.main.length + s.cool.length} exercises${s.notes[0] ? ". " + s.notes[0] : ""}`}</p>
+          {S[t]?.done ? <p className="donebig"><i aria-hidden="true">✓</i><span><b>Done! Great work.</b><br />See you next session 💪</span></p>
+            : <p>{s.rest ? s.notes[0] : `${s.warm.length + s.main.length + s.cool.length} exercises${s.notes[0] ? ". " + s.notes[0] : ""}`}</p>}
           <Link className="btn btn-ball btn-sm" href={href("/me/program")}>{S[t]?.done ? "See my week" : "Open today's session"}</Link>
         </> : rt ? <>
           <h3>{rt.name} · about {rt.min} min</h3>
-          <p>{RL[t]?.done ? "Done ✓ Great work." : `No workout today: ${rt.warm.length + rt.main.length + rt.cool.length} light exercises.${nextDay ? ` Next workout: ${dow(nextDay)}.` : ""}`}</p>
+          {RL[t]?.done ? <p className="donebig"><i aria-hidden="true">✓</i><span><b>Done! Great work.</b>{nextDay ? <><br />Next workout: {dow(nextDay)}.</> : null}</span></p>
+            : <p>{`No workout today: ${rt.warm.length + rt.main.length + rt.cool.length} light exercises.${nextDay ? ` Next workout: ${dow(nextDay)}.` : ""}`}</p>}
           <Link className="btn btn-ball btn-sm" href={href("/me/program")}>{RL[t]?.done ? "See my week" : "Open"}</Link>
         </> : <>
           <h3>No fitness today</h3>

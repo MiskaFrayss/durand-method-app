@@ -5,7 +5,7 @@ import { usePlayer, WEEK } from "@/components/playerContext";
 import { PLAN_INFO, fmtDate } from "@/lib/plans";
 
 export default function MyInfo() {
-  const { a, href, preview } = usePlayer();
+  const { a, href, preview, save, readOnly } = usePlayer();
   const { profile, signOut } = useAuth();
   const d = a.data || {}, ob = d.onboarding || {};
   const wk = ob.week || {};
@@ -64,6 +64,13 @@ export default function MyInfo() {
         <h3>Your data</h3>
         <p className="phelp" style={{ marginBottom: 10 }}>Only you, Sébastien and Phil can see it. Download a copy anytime; to delete your account, email us.</p>
         <button className="btn btn-ghostd btn-sm" onClick={download}>Download my data</button>
+      </div>
+      <div className="pcard">
+        <h3>Community</h3>
+        <label className="prow" style={{ cursor: "pointer" }}>
+          <span>Show me in Community<br /><small className="pmuted">First name, last initial, age group, streak and test results</small></span>
+          <input type="checkbox" checked={d.privacy?.community !== false} disabled={readOnly} onChange={(e) => { const on = e.target.checked; save((x) => { x.privacy = { ...(x.privacy || {}), community: on }; }, { quiet: true }); }} />
+        </label>
       </div>
       {!preview && <p style={{ textAlign: "center", marginTop: 20 }}><button className="plink" onClick={signOut}>Sign out</button></p>}
     </>

@@ -9,6 +9,7 @@ import { loadFor } from "@/lib/loads";
 import ProgramCalendar from "@/components/ProgramCalendar";
 import InjuryAsk from "@/components/InjuryAsk";
 import { dailyCore, routineFor, routineMode } from "@/lib/routine";
+import { computeStats } from "@/lib/streak";
 import { addInjury, breakUntil, injuriesOf, zoneOf } from "@/lib/injuries";
 import { addDays, dow, engineView, sessionOn, programStart, plannedCode, exById, hasProgram, mediaUrl, programReady, sessionFor, customSessionFor, today, useCatalog, type DayGear, type Item, type SessionLog } from "@/lib/program";
 
@@ -23,6 +24,7 @@ export default function Program() {
   const [gearOpen, setGearOpen] = useState(false);
   const [cal, setCal] = useState<string | null>(null);
   const [hurt, setHurt] = useState<string | null>(null);
+  const [cele, setCele] = useState<{ streak: number; line: string } | null>(null);
   const [draft, setDraft] = useState<string[]>([]);
   const sp = useSearchParams();
   const [tab, setTab] = useState<"main" | "rehab">(sp.get("tab") === "rehab" ? "rehab" : "main");
@@ -63,7 +65,16 @@ export default function Program() {
   // exercises ticked is counted the next day (forgottenSessions).
   const tick = (id: string) => upd((l) => { const L = new Set(l.doneEx || []); if (L.has(id)) L.delete(id); else L.add(id); l.doneEx = [...L]; });
   const allTicked = !!s && !s.rest && [...s.warm, ...s.main, ...core, ...s.cool].every((x) => doneEx.has(x.id));
-  const finish = () => upd((l) => { if (l.done) { l.done = false; delete l.doneAt; return; } l.done = true; l.doneAt = new Date().toISOString(); l.type = s!.name; l.code = s!.code; l.seq = s!.seq; });
+  // Marking done: confetti and the streak (Phil, Dec 31: make it fun).
+  const celebrate = () => {
+    if (log.done) return;
+    const after = { ...a, data: { ...a.data, [logKey]: { ...logs, [sel]: { ...log, done: true } } } };
+    let streak = 0; try { streak = computeStats(after).streak; } catch { /* ignore */ }
+    const L = ["Bravo! 👏", "Great work today 💪", "That's how you get better 🎾", "Another one in the bag! 🙌", "Proud of you! 🔥"];
+    setCele({ streak, line: L[Math.floor(Math.random() * L.length)] });
+  };
+  const finish = () => { if (sel === t) celebrate(); doFinish(); };
+  const doFinish = () => upd((l) => { if (l.done) { l.done = false; delete l.doneAt; return; } l.done = true; l.doneAt = new Date().toISOString(); l.type = s!.name; l.code = s!.code; l.seq = s!.seq; });
   // "This hurts": just this exercise (out for 2 weeks) or the whole area (tracked as an injury, asked about each day).
   const hurtEx = (id: string) => { if (!readOnly) save((x) => { x.exBreaks = { ...(x.exBreaks || {}), [id]: breakUntil() }; }); setHurt(null); setOpen(null); };
   const hurtZone = (z: string) => { if (!readOnly) save((x) => { x.injuries = addInjury(injuriesOf(x), z, "exercise", { lv: 50 }); }); setHurt(null); setOpen(null); };
@@ -150,12 +161,24 @@ export default function Program() {
           </div>
         </div>
       )}
+      {cele && (
+        <div className="celebrate" role="dialog" aria-modal="true" onClick={() => setCele(null)}>
+          {[...Array(28)].map((_, i) => <span key={i} className="confetti" style={{ left: `${(i * 37) % 100}%`, animationDuration: `${1.6 + (i % 5) * 0.35}s`, animationDelay: `${(i % 7) * 0.08}s` }}>{["🎉", "🎾", "⭐", "💪", "🔥", "✨"][i % 6]}</span>)}
+          <div className="celebox" onClick={(e) => e.stopPropagation()}>
+            <div className="big">✅</div>
+            <h2>Session done!</h2>
+            <p style={{ margin: 0 }}>{cele.line}</p>
+            {cele.streak > 0 && <p className="streakline">🔥 {cele.streak} day{cele.streak === 1 ? "" : "s"} in a row</p>}
+            <button type="button" className="btn btn-ball" style={{ width: "100%", marginTop: 14 }} onClick={() => setCele(null)}>Let&apos;s go!</button>
+          </div>
+        </div>
+      )}
       <div className="stripwrap">
       <button type="button" className="striparrow" aria-label="Past sessions: open the calendar" onClick={() => setCal(sel < t ? sel : t)}>‹</button>
       <div className="daystrip2">
         {days.map((d) => { const x = sessions[d]; return (
           <button key={d} type="button" aria-current={d === sel} onClick={() => { setSel(d); setOpen(null); }}>
-            <span>{dow(d)}</span><b>{+d.slice(8)}</b><i className={x && !x.rest ? `t${x.code}` : ""}>{x ? (x.rest ? "Rest" : x.name.split(" ")[0]) : !rehab && routineMode(v) ? "Core" : "Off"}</i>{(baseLogs[d]?.done || (!x && a.data?.routines?.[d]?.done)) && <em>✓</em>}
+            <span>{dow(d)}</span><b>{+d.slice(8)}</b><i className={x && !x.rest ? `t${x.code}` : ""}>{x ? (x.rest ? "Rest" : x.name.split(" ")[0]) : !rehab && routineMode(v) ? "Core" : "Off"}</i>{(baseLogs[d]?.done || (!x && a.data?.routines?.[d]?.done)) && <em className="donebadge" aria-label="done">✓</em>}
           </button>); })}
       </div>
       <button type="button" className="striparrow" aria-label="Later sessions: open the calendar" onClick={() => setCal(sel > days[5] ? sel : addDays(t, 6))}>›</button>
@@ -168,6 +191,9 @@ export default function Program() {
       {s ? (
         <div className="pcard">
           <h2 style={{ marginBottom: 4 }}>{s.name} {!s.rest && <small className="pmuted">· about {s.min} min</small>}</h2>
+          {!s.rest && (() => { const ids = [...s.warm, ...s.main, ...core, ...s.cool].map((x) => x.id), n = ids.filter((x) => doneEx.has(x)).length; return ids.length ? (
+            <><div className="sessprog" aria-hidden="true"><span style={{ width: `${log.done ? 100 : Math.round((n / ids.length) * 100)}%` }} /></div>
+            <p className="sessprogtxt">{log.done ? "Session done ✓" : `${n} of ${ids.length} exercises done${n && n < ids.length ? ". Keep going! 💪" : ""}`}</p></>) : null; })()}
           {s.notes.map((n) => <p key={n} className="pnote">{n}</p>)}
           {block(rt ? "Mobility" : "Warm-up", s.warm)}
           {s.extraBlock && <><h4 className="exh2">{s.extraBlock.name}</h4><div className="rxbox2"><b>{s.extraBlock.rx}</b><p>{s.extraBlock.cue}</p></div></>}

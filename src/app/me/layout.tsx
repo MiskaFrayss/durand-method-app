@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { forgottenSessions, loadCatalog, planChanges } from "@/lib/program";
+import { computeStats } from "@/lib/streak";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
@@ -13,6 +14,7 @@ const TABS = [
   { path: "/me", label: "Today", icon: "◉" },
   { path: "/me/program", label: "Program", icon: "▤" },
   { path: "/me/check", label: "Check", icon: "♡" },
+  { path: "/me/community", label: "Community", icon: "★" },
   { path: "/me/info", label: "My info", icon: "☰" },
 ];
 
@@ -61,6 +63,16 @@ export default function PlayerLayout({ children }: { children: ReactNode }) {
       await updateAthlete(cur.id, { data: d }); setSaving("saved"); setTimeout(() => setSaving((s) => (s === "saved" ? "" : s)), 1500);
     } catch { setSaving("error"); }
   }, [readOnly]);
+
+  // Keep the player's streak and month count in their file, so the Community tab can show them.
+  useEffect(() => {
+    if (!a || readOnly) return;
+    try {
+      const st = computeStats(a), o = a.data?.stats || {};
+      if (o.streak !== st.streak || o.best !== st.best || o.month !== st.month || o.lastActive !== st.lastActive || o.monthKey !== st.monthKey)
+        save((d) => { d.stats = { streak: st.streak, best: st.best, month: st.month, monthKey: st.monthKey, lastActive: st.lastActive }; }, { quiet: true });
+    } catch { /* stats never block the app */ }
+  }, [a, readOnly, save]);
 
   // Close workouts the player mostly did but forgot to mark done (see forgottenSessions).
   const closedFor = useRef<string | null>(null);
