@@ -1,5 +1,7 @@
 "use client";
-import Avatar, { AVATARS, shrinkPhoto } from "@/components/Avatar";
+import Avatar, { AVATARS } from "@/components/Avatar";
+import PhotoEditor, { loadOriginal, type Crop } from "@/components/PhotoEditor";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { usePlayer, WEEK } from "@/components/playerContext";
@@ -7,6 +9,8 @@ import { PLAN_INFO, fmtDate } from "@/lib/plans";
 
 export default function MyInfo() {
   const { a, href, preview, save, readOnly } = usePlayer();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [edit, setEdit] = useState<{ src: string; crop?: Crop } | null>(null);
   const { profile, signOut } = useAuth();
   const d = a.data || {}, ob = d.onboarding || {};
   const wk = ob.week || {};
@@ -69,15 +73,20 @@ export default function MyInfo() {
       <div className="pcard">
         <h3>My picture</h3>
         <div className="avpick">
-          <Avatar avatar={d.avatar} name={a.first_name || "?"} size={64} />
+          {/* Tap the picture to adjust it (photo) or to pick a new photo. */}
+          <button type="button" className="avtap" disabled={readOnly} aria-label={d.avatar?.kind === "photo" ? "Adjust my photo" : "Upload a photo"}
+            onClick={() => (d.avatar?.kind === "photo" ? setEdit({ src: d.avatar.orig || d.avatar.src, crop: d.avatar.orig ? d.avatar.crop : undefined }) : fileRef.current?.click())}>
+            <Avatar avatar={d.avatar} name={a.first_name || "?"} size={64} /><em aria-hidden="true">✎</em>
+          </button>
           <div style={{ display: "grid", gap: 6 }}>
-            <label className="btn btn-ghostd btn-sm" style={{ cursor: readOnly ? "default" : "pointer" }}>
-              📷 Upload a photo
-              <input type="file" accept="image/*" hidden disabled={readOnly} onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; try { const src = await shrinkPhoto(f); save((x) => { x.avatar = { kind: "photo", src }; }, { quiet: true }); } catch (er) { alert(String((er as Error).message)); } }} />
-            </label>
+            <button type="button" className="btn btn-ghostd btn-sm" disabled={readOnly} onClick={() => fileRef.current?.click()}>📷 Upload a photo</button>
+            <input ref={fileRef} type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; try { setEdit({ src: await loadOriginal(f) }); } catch (er) { alert(String((er as Error).message)); } }} />
+            {d.avatar?.kind === "photo" && <button type="button" className="plink" disabled={readOnly} onClick={() => setEdit({ src: d.avatar.orig || d.avatar.src, crop: d.avatar.orig ? d.avatar.crop : undefined })}>Adjust</button>}
             {d.avatar && <button type="button" className="plink" disabled={readOnly} onClick={() => save((x) => { delete x.avatar; }, { quiet: true })}>Remove</button>}
           </div>
         </div>
+        {edit && <PhotoEditor src={edit.src} crop={edit.crop} onCancel={() => setEdit(null)}
+          onSave={(out, crop) => { const orig = edit.src; setEdit(null); save((x) => { x.avatar = { kind: "photo", src: out, orig, crop }; }, { quiet: true }); }} />}
         <p className="phelp" style={{ margin: "0 0 8px" }}>Or pick an avatar:</p>
         <div className="avgrid">
           {AVATARS.map((x) => (

@@ -1,6 +1,6 @@
 "use client";
 /* Profile picture (Phil, Jan 1): a fun avatar or a photo from the phone. Stored small (160 px JPEG) in the player's file. */
-export type AvatarData = { kind: "emoji"; v: string; bg: string } | { kind: "photo"; src: string } | null | undefined;
+export type AvatarData = { kind: "emoji"; v: string; bg: string } | { kind: "photo"; src: string; orig?: string; crop?: { z: number; x: number; y: number } } | null | undefined;
 export const AVATARS: { v: string; bg: string }[] = [
   { v: "🎾", bg: "#e6e550" }, { v: "🦁", bg: "#f5b36b" }, { v: "🐯", bg: "#ff9a5a" }, { v: "🦊", bg: "#ff8a65" },
   { v: "🐺", bg: "#9fb3c8" }, { v: "🦅", bg: "#c8a97e" }, { v: "🐻", bg: "#b08968" }, { v: "🐼", bg: "#e0e0e0" },
